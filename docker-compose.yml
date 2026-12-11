@@ -1,0 +1,114 @@
+name: nimbus-hw3
+
+# One image for app, domain and tester. Only app and tester declare `build`:
+# two services building the same tag in parallel race ("image already exists").
+x-image: &image
+  image: nimbus-hw3:local
+
+x-build: &build
+  build:
+    context: .
+    args:
+      GIT_SHA: ${GIT_SHA:-unknown}
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make env}
+      POSTGRES_DB: nimbus
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run make env}
+      DOMAIN_DB_PASSWORD: ${DOMAIN_DB_PASSWORD:?run make env}
+      TEST_APP_DB_PASSWORD: ${TEST_APP_DB_PASSWORD:?run make env}
+      TEST_DOMAIN_DB_PASSWORD: ${TEST_DOMAIN_DB_PASSWORD:?run make env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      # TCP check: during first-time init postgres listens on the unix socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d nimbus"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  domain:
+    <<: *image
+    pull_policy: never   # built by the app service
+    command: >
+      sh -c "python -m common.db domain &&
+             uvicorn domain.main:app --host 0.0.0.0 --port 8001"
+    environment:
+      DOMAIN_DATABASE_URL: postgresql+psycopg://domain_user:${DOMAIN_DB_PASSWORD}@postgres:5432/nimbus
+      NIMBUS_TOKEN_ALICE: ${NIMBUS_TOKEN_ALICE:?run make env}
+      NIMBUS_TOKEN_ANTON: ${NIMBUS_TOKEN_ANTON:?run make env}
+      NIMBUS_TOKEN_OLGA: ${NIMBUS_TOKEN_OLGA:?run make env}
+      NIMBUS_TOKEN_BORIS: ${NIMBUS_TOKEN_BORIS:?run make env}
+      FAULTS_ENABLED: ${FAULTS_ENABLED:-false}
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    <<: [*image, *build]
+    command: >
+      sh -c "python -m common.db app &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      APP_DATABASE_URL: postgresql+psycopg://app_user:${APP_DB_PASSWORD}@postgres:5432/nimbus
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      CONFIG: ${CONFIG:-baseline}
+      DOMAIN_BASE_URL: http://domain:8001
+      PHOENIX_BASE_URL: http://phoenix:6006
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      domain:
+        condition: service_healthy
+      phoenix:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/version', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  phoenix:
+    image: arizephoenix/phoenix:version-22.1.0
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    volumes:
+      - phoenixdata:/mnt/data
+    ports:
+      - "127.0.0.1:6006:6006"
+    restart: unless-stopped
+
+  tester:
+    <<: [*image, *build]
+    profiles: ["test"]
+    command: ["pytest", "-q", "-p", "no:cacheprovider"]
+    environment:
+      TEST_APP_DATABASE_URL: postgresql+psycopg://test_app_user:${TEST_APP_DB_PASSWORD}@postgres:5432/nimbus_test
+      TEST_DOMAIN_DATABASE_URL: postgresql+psycopg://test_domain_user:${TEST_DOMAIN_DB_PASSWORD}@postgres:5432/nimbus_test
+      OPENROUTER_API_KEY: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  phoenixdata:
