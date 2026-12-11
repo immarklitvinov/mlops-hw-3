@@ -33,6 +33,22 @@ async def check_http(client: httpx.AsyncClient, url: str) -> dict:
     return out
 
 
+async def check_phoenix(client: httpx.AsyncClient, base_url: str) -> dict:
+    """UI up AND span ingestion accepted (an empty OTLP export): a 401 means traces are being dropped."""
+    out = await check_http(client, f"{base_url}/healthz")
+    if out["status"] != "ok":
+        return out
+    try:
+        r = await client.post(f"{base_url}/v1/traces", content=b"", timeout=3,
+                              headers={"Content-Type": "application/x-protobuf"})
+        out["otlp_http"] = r.status_code
+        if r.status_code in (401, 403):
+            out |= {"status": "fail", "error": "rejects spans (auth enabled): set PHOENIX_ENABLE_AUTH=false"}
+    except httpx.HTTPError as exc:
+        out |= {"status": "fail", "error": f"otlp {type(exc).__name__}"}
+    return out
+
+
 async def check_llm(client: httpx.AsyncClient, base_url: str, api_key: str) -> dict:
     """GET /key: shows key limits and usage, generates nothing, costs nothing."""
     if not api_key:

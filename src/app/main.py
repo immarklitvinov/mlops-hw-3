@@ -18,7 +18,7 @@ from sqlalchemy import Engine, text
 from app.agent import (AgentDeps, ConversationBusy, ConversationNotFound, IdempotencyKeyReused, TurnResult,
                        execute_turn, fail_interrupted, start_turn)
 from app.domain_client import DomainClient
-from app.health import check_http, check_llm, check_postgres, overall
+from app.health import check_http, check_llm, check_phoenix, check_postgres, overall
 from app.identity import Caller, current_caller, current_identity, domain_resolver
 from app.llm import LLM, FaultyLLM, OpenRouterLLM
 from app.memory import KEY_PATTERN, delete as memory_delete, list_memories, sync_index, upsert as memory_upsert
@@ -122,7 +122,7 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
         async with httpx.AsyncClient() as client:
             domain, phoenix = await asyncio.gather(
                 check_http(client, f"{settings.domain_base_url}/health"),
-                check_http(client, f"{settings.phoenix_base_url}/healthz"),
+                check_phoenix(client, settings.phoenix_base_url),
             )
         components = {**db, "domain": domain, "phoenix": phoenix}
         status = overall(components)

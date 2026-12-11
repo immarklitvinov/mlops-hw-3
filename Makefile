@@ -9,7 +9,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval-db eval eval-compare judge-review load down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -81,11 +81,25 @@ case: _require_env ## Run one scenario on the live stack, REAL model (costs mone
 	@test -n "$(CASE)" || { echo "usage: make case CASE=dev-08"; exit 2; }
 	@python3 scripts/run_case.py $(CASE)
 
-eval: ## Quality evaluation with the real model (task 7)
-	@echo "make eval CONFIG=$(CONFIG): not implemented yet (task 7)"; exit 2
+eval-db: _require_env ## Create the isolated evaluation database nimbus_eval if missing (idempotent)
+	@$(COMPOSE) up -d --wait postgres >/dev/null
+	@$(COMPOSE) exec -T postgres bash < docker/postgres/init/20-eval-db.sh
 
-load: ## Load test (task 7)
-	@echo "make load CONFIG=$(CONFIG) CONCURRENCY=$(CONCURRENCY): not implemented yet (task 7)"; exit 2
+eval: _require_env _require_model eval-db ## REAL model + judge (costs money): make eval CONFIG=baseline SPLIT=dev|eval,own [REPEATS=2] [CASES=a,b] [NOJUDGE=1]
+	@$(COMPOSE) --profile eval run --rm evaluator python -m evaluation.run --config $(or $(CONFIG),baseline) \
+		--split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) $(if $(CASES),--cases $(CASES)) $(if $(NOJUDGE),--no-judge)
+
+eval-compare: ## Compare two runs: make eval-compare A=reports/eval/<baseline> B=reports/eval/<candidate> [OUT=reports/eval/compare.md]
+	@test -n "$(A)" -a -n "$(B)" || { echo "usage: make eval-compare A=<run dir> B=<run dir>"; exit 2; }
+	@$(COMPOSE) --profile eval run --rm --no-deps evaluator python -m evaluation.compare $(A) $(B) $(if $(OUT),--out $(OUT))
+
+judge-review: ## Manual audit of the judge: make judge-review RUN=reports/eval/<run> [SCORE=1]
+	@test -n "$(RUN)" || { echo "usage: make judge-review RUN=reports/eval/<run> [SCORE=1]"; exit 2; }
+	@$(COMPOSE) --profile eval run --rm --no-deps evaluator python -m evaluation.review $(RUN) $(if $(SCORE),--score)
+
+LEVELS ?= 1,4,8
+load: _require_env ## REAL model (about 8 cents): live stack, concurrency 1/4/8, 5 warm-up + 30 measured each [LEVELS=1,4,8 N=30 WARMUP=5]
+	@python3 scripts/load.py --levels $(LEVELS) --n $(or $(N),30) --warmup $(or $(WARMUP),5)
 
 down: ## Stop services, keep data
 	$(COMPOSE) --profile test down

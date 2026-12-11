@@ -53,3 +53,22 @@ def test_no_llm_calls():
 
     with pytest.raises(Exception, match="must not call the LLM provider"):
         asyncio.run(call())
+
+
+def test_phoenix_rejecting_spans_is_a_failure_not_ok():
+    import asyncio
+
+    import httpx
+
+    from app.health import check_phoenix
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200 if request.url.path == "/healthz" else 401)
+
+    async def run(h):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(h)) as client:
+            return await check_phoenix(client, "http://phoenix:6006")
+
+    rejected = asyncio.run(run(handler))
+    assert rejected["status"] == "fail" and rejected["otlp_http"] == 401 and "PHOENIX_ENABLE_AUTH" in rejected["error"]
+    assert asyncio.run(run(lambda r: httpx.Response(200)))["status"] == "ok"

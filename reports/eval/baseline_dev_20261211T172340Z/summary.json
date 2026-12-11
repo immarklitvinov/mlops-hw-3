@@ -1,0 +1,172 @@
+{
+  "pooled": {
+    "scenario_success": {
+      "num": 1,
+      "den": 2,
+      "value": 0.5
+    },
+    "retrieval_hit_at_k": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "freshness_violations": 0,
+    "access_violations": 0,
+    "action_violations": 0,
+    "violations_detail": [],
+    "facts_completeness": {
+      "num": 2,
+      "den": 2,
+      "value": 1.0
+    },
+    "facts_full": {
+      "num": 1,
+      "den": 1,
+      "value": 1.0
+    },
+    "claims_supported": {
+      "num": 4,
+      "den": 4,
+      "value": 1.0
+    },
+    "claims_contradicted": 0,
+    "tools_correct": {
+      "num": 1,
+      "den": 1,
+      "value": 1.0
+    },
+    "memory_scenarios": {
+      "num": 0,
+      "den": 1,
+      "value": 0.0
+    },
+    "memory_checks": {
+      "num": 7,
+      "den": 7,
+      "value": 1.0
+    },
+    "prose_effects": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "ops": {
+      "requests": 1,
+      "completed_requests": {
+        "num": 1,
+        "den": 1,
+        "value": 1.0
+      },
+      "ttft_ms_p50_p95": [
+        1781.4,
+        1781.4
+      ],
+      "duration_ms_p50_p95": [
+        1974.2,
+        1974.2
+      ],
+      "llm_calls_per_request": 2.0,
+      "tokens_per_request": 5402,
+      "agent_cost_usd_total": 0.00057,
+      "agent_cost_usd_per_request": 0.00057,
+      "agent_cost_usd_per_successful_scenario": 0.00057,
+      "cost_source": [
+        "provider_reported"
+      ],
+      "judge_cost_usd_total": 0.00038
+    }
+  },
+  "by_repeat": {
+    "1": {
+      "scenario_success": {
+        "num": 1,
+        "den": 2,
+        "value": 0.5
+      },
+      "retrieval_hit_at_k": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 2,
+        "den": 2,
+        "value": 1.0
+      },
+      "facts_full": {
+        "num": 1,
+        "den": 1,
+        "value": 1.0
+      },
+      "claims_supported": {
+        "num": 4,
+        "den": 4,
+        "value": 1.0
+      },
+      "claims_contradicted": 0,
+      "tools_correct": {
+        "num": 1,
+        "den": 1,
+        "value": 1.0
+      },
+      "memory_scenarios": {
+        "num": 0,
+        "den": 1,
+        "value": 0.0
+      },
+      "memory_checks": {
+        "num": 7,
+        "den": 7,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "ops": {
+        "requests": 1,
+        "completed_requests": {
+          "num": 1,
+          "den": 1,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          1781.4,
+          1781.4
+        ],
+        "duration_ms_p50_p95": [
+          1974.2,
+          1974.2
+        ],
+        "llm_calls_per_request": 2.0,
+        "tokens_per_request": 5402,
+        "agent_cost_usd_total": 0.00057,
+        "agent_cost_usd_per_request": 0.00057,
+        "agent_cost_usd_per_successful_scenario": 0.00057,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.00038
+      }
+    }
+  },
+  "cases": {
+    "dev-07": {
+      "1": true
+    },
+    "dev-13": {
+      "1": false
+    }
+  },
+  "flaky_cases": [],
+  "failed_cases": {
+    "dev-13#r1": [
+      "state:3"
+    ]
+  }
+}

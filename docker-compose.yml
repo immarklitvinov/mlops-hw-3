@@ -94,6 +94,9 @@ services:
     image: arizephoenix/phoenix:version-22.1.0
     environment:
       PHOENIX_WORKING_DIR: /mnt/data
+      # Phoenix >= 22 turns auth on for any non-loopback bind (0.0.0.0 inside the container) and then
+      # rejects OTLP spans with 401. The UI/OTLP port is published on 127.0.0.1 only: local dev setup.
+      PHOENIX_ENABLE_AUTH: "false"
     volumes:
       - phoenixdata:/mnt/data
     ports:
@@ -112,6 +115,33 @@ services:
       TRACE_EXPORT_SYNC: "true"
     volumes:
       - ./models:/opt/models:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  evaluator:
+    # Task 7: quality evaluation with the REAL model in an isolated database (nimbus_eval).
+    # Code, config, prompts, data and eval rubric come from the working tree (read-only) so the
+    # run manifest records exactly what was evaluated; results are written to ./reports.
+    <<: *image
+    profiles: ["eval"]
+    environment:
+      EVAL_APP_DATABASE_URL: postgresql+psycopg://test_app_user:${TEST_APP_DB_PASSWORD}@postgres:5432/nimbus_eval
+      EVAL_DOMAIN_DATABASE_URL: postgresql+psycopg://test_domain_user:${TEST_DOMAIN_DB_PASSWORD}@postgres:5432/nimbus_eval
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      PHOENIX_BASE_URL: http://phoenix:6006
+      FAULTS_ENABLED: "true"   # only domain faults named by a scenario; never LLM faults
+      GIT_SHA: ${GIT_SHA:-unknown}
+    volumes:
+      - ./models:/opt/models:ro
+      - ./src:/srv/src:ro
+      - ./scripts:/srv/scripts:ro
+      - ./config:/srv/config:ro
+      - ./prompts:/srv/prompts:ro
+      - ./data:/srv/data:ro
+      - ./eval:/srv/eval:ro
+      - ./migrations:/srv/migrations:ro
+      - ./reports:/srv/reports
     depends_on:
       postgres:
         condition: service_healthy

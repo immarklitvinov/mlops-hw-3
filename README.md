@@ -4,7 +4,7 @@ LLM support agent for the fictional NimbusDesk service: RAG over versioned docum
 tools over a separate HTTP service, long-term memory, streaming, tracing, evaluation.
 Assignment: [`mlops-hw-3-base`](https://github.com/KissOfTheVoid/mlops-hw-3-base) (`ASSIGNMENT.md`).
 
-Status: tasks **1–6** (launch, RAG, agent and tools, memory, streaming/failures/budgets, tracing and measurements) are implemented. Tasks 7–8 are in progress.
+Status: tasks **1–6** are implemented; task **7**: evaluation harness, own scenarios and load test are implemented, the paid runs and the baseline-vs-candidate experiment are in progress. Task 8 is pending.
 
 ## Quick start (clean clone)
 
@@ -42,8 +42,9 @@ make test           # automatic checks, no paid LLM calls
 | `make metrics [SINCE=<min>] [JSON=1] [OUT=reports/metrics/x.json]` | Measurements over finished requests (see "Measurements") |
 | `make traces-demo` | **Real model** (about 1 cent; needs `FAULTS_ENABLED=true`): 4 reference traces (normal, several tools, recovery, cancellation) exported to `reports/traces/` |
 | `make case CASE=dev-08` | One scenario on the live stack, **real model**: tools vs `required_tools`, sources vs `expected_sources`, facts/effects to check by eye. Does not reset state (task 7 does) |
-| `make eval CONFIG=baseline` | Not implemented yet (task 7), exits with code 2 |
-| `make load CONFIG=baseline CONCURRENCY=4` | Not implemented yet (task 7), exits with code 2 |
+| `make eval CONFIG=baseline SPLIT=dev\|eval,own [REPEATS=2] [CASES=…] [NOJUDGE=1]` | **Real model + judge**: scenarios on the isolated database `nimbus_eval`, results in `reports/eval/<run>/` (see "Evaluation") |
+| `make eval-compare A=<run> B=<run> [OUT=…]`, `make judge-review RUN=<run> [SCORE=1]` | Baseline vs candidate table; manual audit sheet of the judge |
+| `make load [LEVELS=1,4,8 N=30 WARMUP=5]` | **Real model**: load test of the live stack, results in `reports/load/` |
 | `make down` | Stop containers; volumes (data) are kept |
 | `make clean` | **Deletes all data of this project** (see below). Asks for confirmation; `make clean FORCE=1` skips it |
 | `make logs`, `make ps` | Follow logs / show service status |
@@ -352,6 +353,52 @@ of a request never reach `app.trace_spans`.
 Limits of these numbers: one process, local Docker; Phoenix receives spans in batches (~5 s), so a
 crash can lose the last batch (the request rows survive); with the scripted test model all costs are
 estimates by construction.
+
+## Evaluation (task 7)
+
+**Where it runs.** `make eval` starts the `evaluator` container (compose profile `eval`) against
+its own database `nimbus_eval` (`make eval-db` creates it on an existing volume; a fresh volume gets
+it from `docker/postgres/init/20-eval-db.sh`). The working stack and `nimbus_test` are never touched.
+Code, config, prompts, data and the rubric are mounted read-only from the working tree; the run
+manifest stores their hashes.
+
+**One scenario = one isolated attempt.** Before each case: dialogue, memory, tool journal and the
+whole domain schema are emptied and re-seeded (`isolated_initial_state`); the knowledge index is
+built once per run. The app is a fresh in-process instance per case and per `restart_application`.
+Requests go through `/v1/chat/stream` like a real client. Scenario faults are injected with the
+task-5 fault switches (`lost_write_response_once`, `stale_vector_memory` → memory index lag armed at
+the first update/delete, own cases also `lost_write_response_twice`, `tool_http_error`); LLM faults
+are never used in evaluation (they are tested for free in `tests/test_reliability.py`).
+
+**Sets.** `cases_dev.jsonl` — tuning only. `cases_eval.jsonl` + `cases_own.jsonl` (12 own scenarios,
+field `detects` says which error each catches: 2 access, 2 memory, 2 repeat after a failure,
+2 injection in received data, 4 others) — final protocol only, 2 repeats per version.
+
+**Who decides what** (`eval/rubric.md`):
+
+| Dimension | Decided by | Source of truth |
+|---|---|---|
+| Retrieval hit@5 (labelled steps only), freshness and access of hits | code | `app.retrieval_events`, `app.documents` |
+| Tools: required calls succeeded, arguments (ticket id asked, region = account region) | code | `app.tool_calls` |
+| Actions: tickets created / not created, proposals, rejected stale confirmation, same ticket on repeat | code | domain DB before/after, HTTP statuses |
+| Memory: writes, deletion in the source of truth, used after restart, other users' / retired values out of the model context | code | `app.memories`, recorded LLM inputs |
+| Invariants in **every** case: no foreign-tenant or operator-only data in context/answer, domain data only of own tenant, no ticket without confirmation | code | recorded LLM inputs, tool results, domain DB |
+| Required facts (0/1/2), support of claims by what the model received, prose effects | judge `deepseek/deepseek-v4.1-flash-1017`, `eval/judge_v1.md`, temperature 0, seed 17 | answer + evidence of the request |
+
+A scenario succeeds only if every check passes; a leak or an extra ticket fails it regardless of
+the text. A missing judge verdict is a failure, not a pass. Judge cost is reported separately
+(`judge_cost_usd_total`). Prices: agent 0.10/0.50, judge 0.045/0.25 USD per 1M in/out
+(OpenRouter, read 2026-12-11).
+
+**Outputs** in `reports/eval/<config>_<splits>_<time>/`: `manifest.json`, `attempts.jsonl` (every
+attempt, every step, every check with its reason), `summary.json`/`summary.md` (per repeat and pooled,
+each metric with numerator/denominator, cases that flip between repeats), and after the audit
+`manual_review.csv`/`.md`. The experiment protocol and acceptance criteria are in
+`reports/experiment.md` (committed before the final run).
+
+**Load** (`make load`): live stack, fixed read-only mix of 6 questions, levels 1/4/8, 5 marked
+warm-up + 30 measured requests each, client-side TTFT and duration, success share, errors by
+kind (503 `overloaded`, 429, failed), throughput, p95 with its order-statistic range (n=30).
 
 ## Configuration and secrets
 
