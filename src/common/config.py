@@ -17,7 +17,9 @@ class LLMConfig(_Strict):
     temperature: float = Field(ge=0, le=2)
     max_output_tokens: int = Field(gt=0)
     timeout_s: float = Field(gt=0)
-    max_retries: int = Field(ge=0)
+    max_retries: int = Field(ge=0)                  # our own retry loop (SDK retries are off)
+    retry_base_delay_s: float = Field(gt=0)         # backoff: base * 2^attempt, with jitter
+    retry_max_delay_s: float = Field(gt=0)
     price_input_usd_per_mtok: float = Field(ge=0)   # USD per 1M input tokens
     price_output_usd_per_mtok: float = Field(ge=0)  # USD per 1M output tokens
     price_source: str
@@ -66,6 +68,8 @@ class BudgetsConfig(_Strict):
     max_tool_calls: int = Field(ge=0)
     max_repeated_tool_calls: int = Field(ge=0)  # identical (tool, arguments) calls tolerated per request
     request_deadline_s: float = Field(gt=0)
+    max_cost_usd_per_request: float = Field(gt=0)  # soft cap, checked between steps on the estimate
+    queue_timeout_s: float = Field(ge=0)           # wait for a free slot, then 503 overloaded
     max_concurrency: int = Field(gt=0)
 
 

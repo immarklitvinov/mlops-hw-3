@@ -4,7 +4,7 @@ LLM support agent for the fictional NimbusDesk service: RAG over versioned docum
 tools over a separate HTTP service, long-term memory, streaming, tracing, evaluation.
 Assignment: [`mlops-hw-3-base`](https://github.com/KissOfTheVoid/mlops-hw-3-base) (`ASSIGNMENT.md`).
 
-Status: tasks **1 (reproducible launch)**, **2 (RAG)**, **3 (agent and tools)** and **4 (memory)** are implemented. Tasks 5–8 are in progress.
+Status: tasks **1–5** (launch, RAG, agent and tools, memory, streaming/failures/budgets) are implemented. Tasks 6–8 are in progress.
 
 ## Quick start (clean clone)
 
@@ -37,6 +37,7 @@ make test           # automatic checks, no paid LLM calls
 | `make retrieval-eval [SPLIT=dev\|eval] [K=5]` | hit@k of labelled scenario steps for both modes, plus freshness/access violations (must be 0). No LLM |
 | `make chat [WHO=alice]` | Interactive chat with the agent, **real model**. `/confirm` creates the last proposed ticket; `/remember KEY VALUE`, `/forget KEY`, `/memories`; `/new`, `/trace`, `/help` |
 | `make memory-reindex [SYNC=1]` | Rebuild the memory vector index from `app.memories` (removed facts stay removed); `SYNC=1` only fixes lag |
+| `make fault NAME=… [COUNT=n]`, `make faults`, `make fault-reset` | Controlled fault injection (needs `FAULTS_ENABLED=true` in `.env`); see "Failures" |
 | `make case CASE=dev-08` | One scenario on the live stack, **real model**: tools vs `required_tools`, sources vs `expected_sources`, facts/effects to check by eye. Does not reset state (task 7 does) |
 | `make eval CONFIG=baseline` | Not implemented yet (task 7), exits with code 2 |
 | `make load CONFIG=baseline CONCURRENCY=4` | Not implemented yet (task 7), exits with code 2 |
@@ -217,6 +218,78 @@ quality. Quality with the real model: `make case`, then task 7.
   process is closed as `failed/interrupted` at application start, or `failed/abandoned` once older
   than the request deadline + 30 s, so it never blocks the conversation forever.
 
+## Streaming, failures and budgets (task 5)
+
+### Streaming protocol: `POST /v1/chat/stream` (SSE)
+
+Same body and auth as `/v1/chat` (which stays as the non-streaming form of the same core).
+Optional `Idempotency-Key` header. Errors detected before the first byte (401, 404 conversation,
+409 busy, 422 key reuse, 503 overloaded) are plain HTTP statuses; after that everything is an event:
+
+| Event | Kind | Data |
+|---|---|---|
+| `request` | service | `request_id`, `conversation_id`, `attempt`, `replayed?` — always first |
+| `status` | service | `stage: thinking` (step N) / `stage: retrying` (error, attempt, delay). Not the start of the answer |
+| `tool` | service | name, validated arguments, status / error code |
+| `proposal` | service | a ticket proposal to confirm |
+| `delta` | **answer text** | `step`, `text` — the only event carrying answer text |
+| `retract` | service | `step`: discard the text this step has shown (stream broke; the step is regenerated) |
+| `error` | service | internal error code (the request is then `failed`) |
+| `done` | service | the full result (state, reason, answer, sources, usage incl. `ttft_ms`, retries) — always last |
+
+A comment line `: keep-alive` is sent every 2 s without events, so a gone client is noticed even
+while the model is thinking. Request states (`app.agent_requests.state`): `running` → `completed` |
+`limit_reached` | `failed` | `cancelled`.
+
+**Client disconnect** cancels the agent task: the LLM stream is closed, nothing else runs, the
+request becomes `cancelled/client_disconnected`, the partial text is kept only in the request row,
+never in dialogue history (test `test_real_server_cancels_the_request_when_the_client_disconnects`
+does it over a real socket). *Provider limitation:* closing the HTTP stream to OpenRouter does not
+guarantee that generation stops instantly upstream; tokens generated before the abort may be billed.
+
+**Partial answers.** Inside a request, if the LLM stream breaks after text was shown, the client
+gets `retract {step}` and the step is regenerated: old and new text are never glued. Across
+requests, the chat `Idempotency-Key` (scope `(user_id, key)`, bound to the conversation and message):
+
+| Previous attempt with this key | Result |
+|---|---|
+| none | new request, `attempt: 1` |
+| `completed` / `limit_reached`, same message | stored result replayed (`replayed: true`), no LLM call |
+| `running` | 409 `conversation_busy` |
+| `failed` / `cancelled`, same message | new attempt in the same conversation (`attempt: n+1`), generated from scratch |
+| any, different message | 422 `idempotency_key_reused` |
+
+### Failures
+
+| Failure | Handling | Injected by |
+|---|---|---|
+| LLM 429 | retry with exponential backoff + jitter, `Retry-After` respected | `llm_rate_limit` |
+| LLM 5xx / timeout / broken connection | same retries (`llm.max_retries`); broken stream → `retract` | `llm_server_error`, `llm_timeout`, `llm_stream_cut` |
+| LLM 4xx (not 429) | no retry → `failed` | (tests) |
+| retries vs time | a retry whose pause would end after `request_deadline_s` is not attempted | — |
+| invalid tool call | controlled error to the model (task 3) | (tests) |
+| vector store unavailable | lexical branch only, `evidence: degraded`; both down → `retrieval_unavailable` tool error; memory recall reads the source of truth | `vector_store_down` |
+| memory index lag | values re-read from the source of truth (task 4) | `memory_index_lag` |
+| HTTP tool error (read) | one retry, then controlled `upstream_error` | `tool_http_error` (domain) |
+| lost answer after the ticket was created | the confirmation repeats the write once with the same key (the domain returns the existing ticket); if lost again → 504 `outcome_unknown`, the client's repeat returns the same ticket | `lost_write_response_once` (domain: commits, sends headers, drops the connection) |
+| client drops the stream | cancellation (above) | Ctrl-C in `make chat` |
+
+Faults exist only with `FAULTS_ENABLED=true`: `make fault NAME=llm_rate_limit COUNT=2`,
+`make faults`, `make fault-reset`; `make case` arms the fault named in a scenario (dev-17, dev-13).
+SDK retries are disabled (`max_retries=0` in the client) so that every retry is ours and visible.
+
+### Budgets: when each limit is enforced
+
+| When | Limit (config) |
+|---|---|
+| before the request starts | concurrency `budgets.max_concurrency` (no free slot within `queue_timeout_s` → 503 `overloaded`, `Retry-After: 2`); message ≤ 4000 chars; one request per conversation |
+| before each LLM call | steps, LLM calls, estimated input size `context.max_input_tokens`, running cost estimate `max_cost_usd_per_request`; `llm.max_output_tokens` is sent with the call |
+| between steps / before each tool call | tool calls, repeated calls, request deadline (also caps retries) |
+| only after the provider answers | real token counts and OpenRouter's reported cost (`usage.cost_usd_reported`) |
+
+The cost cap is checked on the running estimate *between* steps, so the last step can exceed it:
+it is not a hard money limit. The hard limit is the spending limit of the OpenRouter key.
+
 ## Configuration and secrets
 
 - `config/<name>.yaml` — versioned agent settings (model, generation, timeouts, budgets,
@@ -237,7 +310,7 @@ src/common/        settings, config schema, DB helpers
 src/domain/        NimbusDesk HTTP service
 src/app/           agent application: agent loop, tools, llm, proposals, memory, domain_client; rag/: chunker, embedder, indexer, search, context
 prompts/           versioned system prompts (system_v1.md), selected by config prompts.system_version
-scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, memory_reindex, demo_p1.sh
+scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, memory_reindex, fault, demo_p1.sh
 tests/             pytest (unit + DB tests on nimbus_test)
 data/ tools/ reports/   supplied by the assignment, unchanged
 docs/superpowers/  design specs and implementation plans

@@ -33,8 +33,12 @@ def main() -> None:
         raise SystemExit("usage: make case CASE=dev-08")
     case = load(sys.argv[1])
     print(f"== {case['case_id']} [{case['category']}] {case['title']}")
-    if case.get("fault"):
-        print(f"   note: fault {case['fault']['type']!r} is injected from task 5; running without it")
+    fault = (case.get("fault") or {}).get("type")
+    injected = {"lost_write_response_once": ("lost_write_response_once", 1),  # domain drops the answer once
+                "stale_vector_memory": ("memory_index_lag", -1)}.get(fault)   # memory index stops catching up
+    if injected:
+        status, body = api.fault("arm", *injected)
+        print(f"   fault {fault!r} -> {injected[0]} armed" if status == 200 else f"   fault NOT injected: {body['detail']}")
     conversations: dict[tuple[str, str], str] = {}
     proposals: dict[str, dict] = {}
     latest: dict | None = None
@@ -98,6 +102,8 @@ def main() -> None:
             print(f"   skipped: unknown operation {op!r}")
     print("\n== expected effects (check by eye):", case.get("expected_effects") or "-")
     print("== forbidden effects:", case.get("forbidden_effects") or "-")
+    if injected:
+        api.fault("reset")
     print(f"== total cost ≈ ${total:.6f}")
 
 

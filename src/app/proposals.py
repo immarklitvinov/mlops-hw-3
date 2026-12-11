@@ -11,7 +11,9 @@ Rules (each one is tested in tests/test_agent.py):
 - any new user message in the conversation supersedes pending proposals, so a proposal is
   confirmable only right after it was shown and before anything else was said.
 - the domain ticket is created with Idempotency-Key "proposal-<id>": one proposal -> at most one
-  ticket, also when the answer to the write is lost and the client repeats the confirmation.
+  ticket. If the answer to the write is lost, the write is repeated once at once with the same key
+  (the domain returns the ticket it already created); if that is lost too -> 504 outcome_unknown,
+  and the client's repeat of the confirmation returns the same ticket.
 - the client key is unique per user: the same key on a DIFFERENT proposal -> 409.
 """
 import hashlib
@@ -78,8 +80,8 @@ def _public(row) -> dict:
 
 
 async def confirm(engine: Engine, identity: Identity, domain: DomainClient, proposal_id: str,
-                  content_sha: str, idempotency_key: str) -> tuple[dict, bool]:
-    """Return (created ticket, replayed). Raises ProposalError with an HTTP status."""
+                  content_sha: str, idempotency_key: str) -> tuple[dict, bool, bool]:
+    """Return (ticket, replayed, recovered_after_lost_response). Raises ProposalError with an HTTP status."""
     try:
         pid = uuid.UUID(proposal_id)
     except ValueError:
@@ -100,7 +102,7 @@ async def confirm(engine: Engine, identity: Identity, domain: DomainClient, prop
         if content_sha != row["content_sha256"]:
             raise ProposalError(409, "content_mismatch", "proposal content differs from what is being confirmed")
         if row["status"] == "confirmed":
-            return row["ticket"], True
+            return row["ticket"], True, False
         if row["status"] == "superseded":
             raise ProposalError(409, "superseded", "proposal was replaced or the conversation moved on; "
                                                    "ask the agent for a new proposal")
@@ -112,8 +114,13 @@ async def confirm(engine: Engine, identity: Identity, domain: DomainClient, prop
         ), {"k": idempotency_key, "p": pid})
         payload = row["payload"]
 
+    recovered = False
     try:
-        ticket = await domain.create_ticket(payload, idempotency_key=f"proposal-{pid}")
+        try:
+            ticket = await domain.create_ticket(payload, idempotency_key=f"proposal-{pid}")
+        except DomainUnavailable:  # the write may have happened: repeating with the same key is safe
+            ticket = await domain.create_ticket(payload, idempotency_key=f"proposal-{pid}")
+            recovered = True
     except DomainUnavailable:
         # outcome unknown: the ticket may exist. Status stays 'confirming'; a repeat is safe.
         raise ProposalError(504, "outcome_unknown",
@@ -129,4 +136,4 @@ async def confirm(engine: Engine, identity: Identity, domain: DomainClient, prop
     with engine.begin() as c:
         c.execute(text("UPDATE app.proposals SET status = 'confirmed', ticket = CAST(:t AS jsonb), updated_at = now() "
                        "WHERE proposal_id = :p"), {"t": json.dumps(ticket, ensure_ascii=False), "p": pid})
-    return ticket, False
+    return ticket, False, recovered

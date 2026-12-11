@@ -10,6 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_URL = os.environ.get("APP_URL", "http://127.0.0.1:8000")
+DOMAIN_URL = os.environ.get("DOMAIN_URL", "http://127.0.0.1:8001")
+APP_FAULTS = {"llm_rate_limit", "llm_server_error", "llm_timeout", "llm_stream_cut", "vector_store_down",
+              "memory_index_lag"}
+DOMAIN_FAULTS = {"tool_http_error", "lost_write_response_once"}
 
 
 def token(user: str) -> str:
@@ -58,11 +62,60 @@ def forget(user: str, key: str) -> tuple[int, dict]:
     return request("DELETE", f"/v1/memories/{key}", user)
 
 
-def show_turn(r: dict) -> None:
-    for c in r.get("tool_calls", []):
-        mark = "ok" if c["status"] == "ok" else f"ERROR {c['error_code']}"
-        print(f"  [tool] {c['name']}({json.dumps(c['arguments'], ensure_ascii=False)}) -> {mark}  {c['latency_ms']} ms")
-    print(f"\n{r['answer']}\n")
+def stream_chat(user: str, message: str, conversation_id: str | None, key: str | None):
+    """Yield (event, data) from POST /v1/chat/stream. Closing the generator closes the connection."""
+    body = {"message": message} | ({"conversation_id": conversation_id} if conversation_id else {})
+    headers = {"Authorization": f"Bearer {token(user)}", "Content-Type": "application/json",
+               "Accept": "text/event-stream"} | ({"Idempotency-Key": key} if key else {})
+    req = urllib.request.Request(APP_URL + "/v1/chat/stream", data=json.dumps(body).encode(), method="POST",
+                                 headers=headers)
+    try:
+        resp = urllib.request.urlopen(req, timeout=120)
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read() or b"{}").get("detail")
+        except ValueError:
+            detail = None
+        yield "http_error", {"status": e.code, "detail": detail}
+        return
+    except urllib.error.URLError as e:
+        raise SystemExit(f"cannot reach {APP_URL}: {e.reason}. Is the stack up (`make up`)?") from None
+    event = None
+    with resp:
+        for raw in resp:
+            line = raw.decode("utf-8").rstrip("\n")
+            if line.startswith("event: "):
+                event = line[7:]
+            elif line.startswith("data: "):
+                yield event, json.loads(line[6:])
+
+
+def fault(action: str, name: str | None = None, count: int = 1) -> tuple[int, dict]:
+    """Arm / reset / show injected faults (the stack must run with FAULTS_ENABLED=true)."""
+    results = {}
+    targets = [(APP_URL, n) for n in [name] if n in APP_FAULTS] + [(DOMAIN_URL, n) for n in [name] if n in DOMAIN_FAULTS]
+    if action == "arm" and not targets:
+        raise SystemExit(f"unknown fault {name!r}. app: {sorted(APP_FAULTS)}; domain: {sorted(DOMAIN_FAULTS)}")
+    urls = [u for u, _ in targets] if action == "arm" else [APP_URL, DOMAIN_URL]
+    for url in urls:
+        path = f"/_faults/{name}?count={count}" if action == "arm" else "/_faults"
+        method = {"arm": "POST", "reset": "DELETE", "show": "GET"}[action]
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + path, method=method), timeout=5) as r:
+                results[url] = json.loads(r.read())["armed"]
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return 404, {"detail": "fault injection is off: set FAULTS_ENABLED=true in .env, then `make up`"}
+            raise
+    return 200, results
+
+
+def show_turn(r: dict, print_answer: bool = True) -> None:
+    if print_answer:
+        for c in r.get("tool_calls", []):
+            mark = "ok" if c["status"] == "ok" else f"ERROR {c['error_code']}"
+            print(f"  [tool] {c['name']}({json.dumps(c['arguments'], ensure_ascii=False)}) -> {mark}  {c['latency_ms']} ms")
+        print(f"\n{r['answer']}\n")
     mem = r.get("context", {}).get("memory", {})
     if mem.get("used"):
         print("  memory used:", ", ".join(f"{m['key']} v{m['version']}" + (" (index stale)" if m["index_stale"] else "")
@@ -81,4 +134,6 @@ def show_turn(r: dict) -> None:
     cost = u["cost_usd_reported"] if u["cost_usd_reported"] is not None else u["cost_usd_estimated"]
     print(f"  state={r['state']}{' (' + r['reason'] + ')' if r['reason'] else ''} steps={r['steps']} "
           f"llm_calls={u['llm_calls']} tokens={u['prompt_tokens']}+{u['completion_tokens']} "
-          f"cost=${cost:.6f}{'' if u['cost_usd_reported'] is not None else ' (estimate)'} request={r['request_id']}")
+          f"cost=${cost:.6f}{'' if u['cost_usd_reported'] is not None else ' (estimate)'} request={r['request_id']}"
+          + (f" ttft={u['ttft_ms']}ms" if u.get("ttft_ms") else "") + (f" retries={u['llm_retries']}" if u.get("llm_retries") else "")
+          + (f" attempt={r['attempt']}" if r.get("attempt", 1) > 1 else "") + (" REPLAYED" if r.get("replayed") else ""))

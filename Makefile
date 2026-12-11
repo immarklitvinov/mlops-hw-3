@@ -9,7 +9,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex eval load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults eval load down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -51,6 +51,16 @@ retrieval-eval: ## Retrieval hit@k on labelled scenarios, both modes, no LLM: [S
 
 memory-reindex: ## Rebuild the memory vector index from the source of truth [SYNC=1: only fix lag]
 	@$(COMPOSE) exec -T app python -m scripts.memory_reindex $(if $(SYNC),--sync)
+
+fault: ## Inject a fault (needs FAULTS_ENABLED=true): make fault NAME=llm_rate_limit [COUNT=2; -1 = until reset]
+	@test -n "$(NAME)" || { echo "usage: make fault NAME=<fault> [COUNT=n]; see README 'Faults'"; exit 2; }
+	@python3 scripts/fault.py arm $(NAME) $(or $(COUNT),1)
+
+fault-reset: ## Disarm all injected faults
+	@python3 scripts/fault.py reset
+
+faults: ## Show armed faults
+	@python3 scripts/fault.py show
 
 chat: _require_env ## Talk to the agent, REAL model (costs money): make chat [WHO=alice]; /help for commands
 	@python3 scripts/chat.py --user $(or $(WHO),alice)

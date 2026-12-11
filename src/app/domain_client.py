@@ -3,6 +3,7 @@
 The app never holds a privileged token: the domain service applies its own visibility rules
 (tenant, author, operator), so neither the model nor app code can widen what a user sees.
 """
+import asyncio
 from dataclasses import dataclass
 
 import httpx
@@ -28,13 +29,13 @@ class DomainClient:
     transport: httpx.AsyncBaseTransport | None = None
     timeout_s: float = 5.0
 
-    async def _request(self, method: str, path: str, *, params: dict | None = None, json: dict | None = None,
-                       headers: dict | None = None) -> dict | list:
-        hdrs = {"Authorization": f"Bearer {self.token}", **(headers or {})}
+    read_retries: int = 1  # GETs are safe to repeat; writes are never repeated here
+
+    async def _once(self, method: str, path: str, params: dict | None, json: dict | None, headers: dict) -> dict | list:
         try:
             async with httpx.AsyncClient(base_url=self.base_url, transport=self.transport,
                                          timeout=self.timeout_s) as client:
-                r = await client.request(method, path, params=params, json=json, headers=hdrs)
+                r = await client.request(method, path, params=params, json=json, headers=headers)
         except httpx.HTTPError as exc:
             raise DomainUnavailable(type(exc).__name__) from exc
         if r.status_code >= 400:
@@ -43,7 +44,24 @@ class DomainClient:
             except ValueError:
                 detail = r.text
             raise DomainError(r.status_code, str(detail)[:300])
-        return r.json()
+        try:
+            return r.json()
+        except ValueError:  # the connection broke before the body arrived: outcome unknown
+            raise DomainUnavailable("incomplete response") from None
+
+    async def _request(self, method: str, path: str, *, params: dict | None = None, json: dict | None = None,
+                       headers: dict | None = None) -> dict | list:
+        hdrs = {"Authorization": f"Bearer {self.token}", **(headers or {})}
+        attempts = 1 + (self.read_retries if method == "GET" else 0)
+        for attempt in range(attempts):
+            try:
+                return await self._once(method, path, params, json, hdrs)
+            except (DomainUnavailable, DomainError) as exc:
+                retryable = isinstance(exc, DomainUnavailable) or exc.status >= 500
+                if not retryable or attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(0.2 * (attempt + 1))
+        raise AssertionError("unreachable")
 
     async def account(self) -> dict:
         return await self._request("GET", "/v1/account")  # type: ignore[return-value]

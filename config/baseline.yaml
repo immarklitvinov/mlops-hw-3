@@ -1,13 +1,15 @@
 # Versioned agent configuration. No secrets here: they live in .env.
 # Numbers are starting values; retrieval ones were checked with `make retrieval-eval`.
-config_version: baseline-0.4.0
+config_version: baseline-0.5.0
 llm:
   provider: openrouter
   model: anthropic/claude-haiku-5.5
   temperature: 0.0
   max_output_tokens: 800
   timeout_s: 30
-  max_retries: 2
+  max_retries: 2              # retries of 429 / 5xx / timeout / broken stream, within the request deadline
+  retry_base_delay_s: 0.5
+  retry_max_delay_s: 8
   price_input_usd_per_mtok: 0.10
   price_output_usd_per_mtok: 0.50
   price_source: "openrouter.ai/anthropic/claude-haiku-5.5, checked 2026-12-11"
@@ -40,4 +42,6 @@ budgets:                      # checked before every LLM call / tool call (src/a
   max_tool_calls: 8
   max_repeated_tool_calls: 1  # the 2nd identical call gets an error; the 3rd ends the request
   request_deadline_s: 60
+  max_cost_usd_per_request: 0.02  # soft cap on the running estimate (not a hard money limit)
+  queue_timeout_s: 5              # no free slot within this time -> 503 overloaded
   max_concurrency: 4

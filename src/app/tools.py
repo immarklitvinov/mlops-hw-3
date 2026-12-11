@@ -22,6 +22,7 @@ from common.identity import Identity
 
 SERVICE_ID = r"^[a-z][a-z0-9_]{0,31}$"
 ErrorCode = Literal["unknown_tool", "invalid_arguments", "not_found", "access_denied", "upstream_error",
+                    "retrieval_unavailable",
                     "duplicate_call", "budget_exhausted", "result_too_large"]
 
 
@@ -74,7 +75,7 @@ class DocOut(BaseModel):
 
 
 class SearchOut(BaseModel):
-    evidence: Literal["ok", "weak", "none"]
+    evidence: Literal["ok", "weak", "none", "degraded"]
     documents: list[DocOut]
 
 
@@ -161,7 +162,10 @@ async def _check_service(ctx: ToolContext, service_id: str, region: str | None =
 # --- tool implementations -----------------------------------------------------------
 
 async def _search(ctx: ToolContext, a: SearchArgs) -> SearchOut:
-    result = await ctx.search(ctx.identity, a.query)
+    try:
+        result = await ctx.search(ctx.identity, a.query)
+    except Exception:  # noqa: BLE001 - both retrieval branches failed: a controlled error, not a crash
+        raise ToolError("retrieval_unavailable", "knowledge base is temporarily unavailable") from None
     # trace: the same retrieval_events row as /v1/search, linked to the agent request id
     await asyncio.to_thread(log_retrieval, ctx.engine, ctx.request_id, ctx.identity, result)
     for h in result.hits:
@@ -175,7 +179,9 @@ def _render_search(out: SearchOut, ctx: ToolContext) -> str:
     if not out.documents:
         return "Ничего не найдено в доступной пользователю документации (evidence=none)."
     docs = "\n".join(render_document(ctx.retrieved[(d.document_id, d.version)]) for d in out.documents)
-    hint = " Сходство низкое: проверь, есть ли ответ в тексте." if out.evidence == "weak" else ""
+    hint = {"weak": " Сходство низкое: проверь, есть ли ответ в тексте.",
+            "degraded": " Смысловой поиск временно недоступен, результаты только по совпадению слов: "
+                        "проверь, есть ли ответ в тексте."}.get(out.evidence, "")
     return f"{DOCUMENTS_PREAMBLE}\nevidence={out.evidence}.{hint}\n{docs}"
 
 

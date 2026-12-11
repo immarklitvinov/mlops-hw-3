@@ -1,6 +1,10 @@
 """Interactive chat with the agent (real LLM, costs money). Usage: make chat WHO=alice
 
-Commands: /confirm               create the last proposed ticket (repeat = same ticket)
+Answers stream as they are generated; service events are shown in [brackets].
+Ctrl-C during an answer closes the connection: the server cancels the request.
+
+Commands: /retry                 resend the last message with the same Idempotency-Key
+          /confirm               create the last proposed ticket (repeat = same ticket)
           /new                   start a new conversation
           /trace                 tool calls, retrievals and memory of the last request
           /remember KEY VALUE    save or change a memory fact (KEY: a-z, 0-9, _)
@@ -11,6 +15,7 @@ Commands: /confirm               create the last proposed ticket (repeat = same 
 import argparse
 import json
 import sys
+import uuid
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import agent_client as api  # noqa: E402
@@ -21,6 +26,7 @@ def main() -> None:
     ap.add_argument("--user", default="alice")
     args = ap.parse_args()
     conversation, proposal, last_request = None, None, None
+    last_message, last_key = None, None
     print(f"chat as {args.user} via {api.APP_URL}. /help for commands")
     while True:
         try:
@@ -73,13 +79,51 @@ def main() -> None:
             else:
                 print(f"  confirmation refused ({status}): {body.get('detail')}")
             continue
-        status, r = api.chat(args.user, line, conversation)
-        if status != 200:
-            print(f"  error {status}: {r.get('detail')}")
+        if line == "/retry":
+            if not last_message:
+                print("  nothing to retry")
+                continue
+            line, key = last_message, last_key
+        else:
+            key = uuid.uuid4().hex
+        last_message, last_key = line, key
+        r = None
+        try:
+            for event, data in api.stream_chat(args.user, line, conversation, key):
+                if event == "http_error":
+                    print(f"  error {data['status']}: {data['detail']}")
+                elif event == "request":
+                    conversation = data["conversation_id"]
+                    if data.get("replayed"):
+                        print("  [replay of an already completed request: no new LLM call]")
+                    elif data.get("attempt", 1) > 1:
+                        print(f"  [attempt {data['attempt']}: generated from scratch]")
+                elif event == "status" and data["stage"] == "retrying":
+                    print(f"\n  [LLM {data['error']}: retry {data['attempt']} in {data['delay_s']} s]", flush=True)
+                elif event == "tool":
+                    mark = "ok" if data["status"] == "ok" else f"ERROR {data['error_code']}"
+                    print(f"  [tool] {data['name']}({json.dumps(data['arguments'], ensure_ascii=False)}) -> {mark}",
+                          flush=True)
+                elif event == "delta":
+                    sys.stdout.write(data["text"])
+                    sys.stdout.flush()
+                elif event == "retract":
+                    print(f"\n  [stream broke: discard the {data['chars']} characters above, regenerating]", flush=True)
+                elif event == "proposal":
+                    proposal = data
+                elif event == "error":
+                    print(f"\n  [server error {data['code']}]")
+                elif event == "done":
+                    r = data
+        except KeyboardInterrupt:
+            print("\n  [cancelled: connection closed, the server stops the request; /retry to ask again]")
             continue
-        conversation, last_request = r["conversation_id"], r["request_id"]
+        if r is None:
+            continue
+        print("\n")
+        last_request = r["request_id"]
         proposal = r.get("proposal") or None  # a new message voids an earlier proposal on the server too
-        api.show_turn(r)
+        api.show_turn(r, print_answer=False)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Support agent application: health, version, knowledge search (task 2), agent chat and proposals (task 3)."""
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import uuid
@@ -9,19 +10,23 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, text
 
-from app.agent import AgentDeps, ConversationBusy, ConversationNotFound, fail_interrupted, run_turn
+from app.agent import (AgentDeps, ConversationBusy, ConversationNotFound, IdempotencyKeyReused, TurnResult,
+                       execute_turn, fail_interrupted, start_turn)
 from app.domain_client import DomainClient
 from app.health import check_http, check_llm, check_postgres, overall
 from app.identity import Caller, current_caller, current_identity, domain_resolver
-from app.llm import LLM, OpenRouterLLM
+from app.llm import LLM, FaultyLLM, OpenRouterLLM
 from app.memory import KEY_PATTERN, delete as memory_delete, list_memories, sync_index, upsert as memory_upsert
 from app.proposals import ProposalError, confirm, get_proposal
 from app.rag.context import estimate_tokens, render_document
 from app.rag.embedder import Embedder, get_embedder
 from app.rag.search import log_retrieval, search
+from app.slots import Slots
+from common.faults import APP_FAULTS, Faults
 from common.identity import Identity
 from common.config import load_config
 from common.db import make_engine
@@ -48,9 +53,11 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
         if app.state.background:
             await asyncio.gather(*app.state.background, return_exceptions=True)
 
-    app = FastAPI(title="NimbusDesk support agent", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="NimbusDesk support agent", version="0.5.0", lifespan=lifespan)
     app.state.background = set()  # memory indexing tasks
     app.state.memory_indexing = True  # tests switch it off to simulate a lagging index
+    app.state.slots = Slots()
+    app.state.faults = faults = Faults(APP_FAULTS)
     app.state.cfg = cfg
     app.state.resolve_identity = domain_resolver(settings.domain_base_url)
     app.state.domain_transport = None  # tests route domain calls to an in-process app
@@ -136,15 +143,19 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
             if not key:
                 raise HTTPException(503, detail="LLM is not configured: OPENROUTER_API_KEY is empty")
             app.state.llm = OpenRouterLLM(key, settings.openrouter_base_url, cfg.llm)
-        return app.state.llm
+        return FaultyLLM(app.state.llm, faults) if settings.faults_enabled else app.state.llm
 
     def domain_for(caller: Caller) -> DomainClient:
         return DomainClient(settings.domain_base_url, caller.token, transport=app.state.domain_transport)
 
     async def knowledge(identity: Identity, query: str):
-        return await asyncio.to_thread(search, engine, app.state.embedder(), app.state.cfg.retrieval, identity, query)
+        down = faults.take("vector_store_down")
+        return await asyncio.to_thread(search, engine, None if down else optional_embedder(), app.state.cfg.retrieval,
+                                       identity, query, None, None, down)
 
     def optional_embedder():
+        if faults.active("vector_store_down"):
+            return None  # memory recall then reads the source of truth only
         try:
             return app.state.embedder()
         except Exception:  # noqa: BLE001 - no model: memory recall falls back to the source of truth
@@ -155,27 +166,143 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
             raise HTTPException(503, detail="database not configured")
         return engine
 
+    def agent_deps(caller: Caller) -> AgentDeps:
+        return AgentDeps(engine=require_db(), llm=llm(), cfg=app.state.cfg, system_prompt=system_prompt,
+                         prompt_version=cfg.prompts.system_version, search=knowledge, domain=domain_for(caller),
+                         embedder=optional_embedder)
+
+    app.state.agent_deps = agent_deps
+
     class ChatIn(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
         message: str = Field(min_length=1, max_length=4000)
         conversation_id: str | None = None
 
-    @app.post("/v1/chat")
-    async def chat(body: ChatIn, response: Response, caller: Annotated[Caller, Depends(current_caller)]) -> dict:
-        """One user turn: the agent may call tools, then answers. Streaming (SSE) arrives in task 5."""
-        deps = AgentDeps(engine=require_db(), llm=llm(), cfg=app.state.cfg, system_prompt=system_prompt,
-                         prompt_version=cfg.prompts.system_version, search=knowledge, domain=domain_for(caller),
-                         embedder=optional_embedder)
+    ChatKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=200)]
+
+    async def take_slot() -> None:
+        b = app.state.cfg.budgets
+        if not await app.state.slots.acquire(b.max_concurrency, b.queue_timeout_s):
+            raise HTTPException(503, detail={"code": "overloaded", "message": "too many concurrent requests"},
+                                headers={"Retry-After": "2"})
+
+    async def begin(caller: Caller, body: ChatIn, key: str | None):
+        """Checks that must fail as plain HTTP errors, before any byte of a stream is sent."""
         try:
-            result = await run_turn(deps, caller.identity, body.conversation_id, body.message)
+            return await start_turn(agent_deps(caller), caller.identity, body.conversation_id, body.message, key)
         except ConversationNotFound:
             raise HTTPException(404, detail="conversation not found") from None
         except ConversationBusy:
             raise HTTPException(409, detail={"code": "conversation_busy",
                                              "message": "another request of this conversation is still running"}) from None
+        except IdempotencyKeyReused:
+            raise HTTPException(422, detail={"code": "idempotency_key_reused",
+                                             "message": "Idempotency-Key already used for a different message"}) from None
+
+    @app.post("/v1/chat")
+    async def chat(body: ChatIn, response: Response, caller: Annotated[Caller, Depends(current_caller)],
+                   idempotency_key: ChatKey = None) -> dict:
+        """One user turn as a single JSON answer (same core as /v1/chat/stream)."""
+        await take_slot()
+        try:
+            turn = await begin(caller, body, idempotency_key)
+            result = turn if isinstance(turn, TurnResult) else await execute_turn(turn)
+        finally:
+            app.state.slots.release()
         response.headers["X-Request-ID"] = result.request_id
         return result.to_dict()
+
+    def sse(event: str, data: dict) -> str:
+        return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+    @app.post("/v1/chat/stream")
+    async def chat_stream(body: ChatIn, caller: Annotated[Caller, Depends(current_caller)],
+                          idempotency_key: ChatKey = None) -> StreamingResponse:
+        """SSE: service events (request, status, tool, proposal, retract) and answer text (delta) are
+        different event types; `done` is always last. Closing the connection cancels the agent."""
+        await take_slot()
+        try:
+            turn = await begin(caller, body, idempotency_key)
+        except BaseException:
+            app.state.slots.release()
+            raise
+        headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+        if isinstance(turn, TurnResult):  # replay of a completed request: no LLM call
+            app.state.slots.release()
+            r = turn.to_dict()
+
+            async def replay():
+                yield sse("request", {"request_id": r["request_id"], "conversation_id": r["conversation_id"],
+                                      "attempt": r["attempt"], "replayed": True})
+                yield sse("delta", {"step": 0, "text": r["answer"]})
+                yield sse("done", r)
+
+            return StreamingResponse(replay(), media_type="text/event-stream",
+                                     headers=headers | {"X-Request-ID": r["request_id"]})
+
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def emit(event: str, data: dict) -> None:
+            queue.put_nowait((event, data))
+
+        async def worker() -> None:
+            try:
+                await execute_turn(turn, emit, streamed=True)
+            except asyncio.CancelledError:
+                pass  # state `cancelled` is already recorded by execute_turn
+            except Exception as exc:  # noqa: BLE001 - never leave a stream without an end
+                log.exception("agent request %s crashed", turn.request_id)
+                await asyncio.to_thread(_mark_failed, turn.request_id, type(exc).__name__)
+                queue.put_nowait(("error", {"code": "internal_error", "request_id": turn.request_id}))
+            finally:
+                app.state.slots.release()
+                queue.put_nowait(None)
+
+        task = asyncio.create_task(worker())
+
+        async def events():
+            try:
+                while True:
+                    try:
+                        item = await asyncio.wait_for(queue.get(), timeout=2.0)
+                    except TimeoutError:
+                        yield ": keep-alive\n\n"  # lets the server notice a gone client while the model thinks
+                        continue
+                    if item is None:
+                        break
+                    yield sse(*item)
+            finally:  # client disconnected (or stream finished): stop the agent loop
+                if not task.done():
+                    task.cancel()
+                    await asyncio.wait({task}, timeout=10)
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers=headers | {"X-Request-ID": turn.request_id})
+
+    def _mark_failed(request_id: str, reason: str) -> None:
+        with require_db().begin() as c:
+            c.execute(text("UPDATE app.agent_requests SET state = 'failed', reason = :r, finished_at = now() "
+                           "WHERE request_id = :q AND state = 'running'"), {"r": f"internal_{reason}", "q": request_id})
+
+    # --- fault injection (FAULTS_ENABLED only) -----------------------------------------
+    if settings.faults_enabled:
+        @app.get("/_faults")
+        def faults_state() -> dict:
+            return faults.state()
+
+        @app.post("/_faults/{name}")
+        def arm_fault(name: str, count: int = 1) -> dict:
+            try:
+                faults.arm(name, count)
+            except KeyError:
+                raise HTTPException(404, detail=f"unknown fault; known: {sorted(APP_FAULTS)}") from None
+            return faults.state()
+
+        @app.delete("/_faults")
+        def reset_faults() -> dict:
+            faults.reset()
+            return faults.state()
 
     class ConfirmIn(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -198,18 +325,18 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
         if not idempotency_key or len(idempotency_key) > 200:
             raise HTTPException(400, detail="Idempotency-Key header (1..200 chars) is required")
         try:
-            ticket, replayed = await confirm(require_db(), caller.identity, domain_for(caller), proposal_id,
-                                             body.content_sha256, idempotency_key)
+            ticket, replayed, recovered = await confirm(require_db(), caller.identity, domain_for(caller), proposal_id,
+                                                        body.content_sha256, idempotency_key)
         except ProposalError as exc:
             raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.detail}) from None
         response.status_code = 200 if replayed else 201
-        return {"ticket": ticket, "replayed": replayed}
+        return {"ticket": ticket, "replayed": replayed, "recovered_after_lost_response": recovered}
 
     # --- memory (task 4): explicit client commands; the model only reads ----------------
 
     def schedule_index(user_id: str) -> None:
         """Index after the write is committed; the source of truth is already correct without it."""
-        if not app.state.memory_indexing:
+        if not app.state.memory_indexing or faults.active("memory_index_lag"):
             return
         emb = optional_embedder()
         if emb is None:

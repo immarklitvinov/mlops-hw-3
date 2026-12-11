@@ -5,8 +5,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Respon
 from sqlalchemy import Engine, text
 
 from common.db import make_engine
+from common.faults import DOMAIN_FAULTS, Faults
 from common.settings import Settings
 from domain.auth import current_identity
+from domain.faults_mw import FaultMiddleware
 from domain.schemas import AccountOut, Identity, StatusOut, TicketIn, TicketOut
 from domain.tickets import IdempotencyConflict, UnknownService, create_ticket, get_visible_ticket
 
@@ -18,6 +20,26 @@ def create_app(settings: Settings, engine: Engine) -> FastAPI:
     app.state.engine = engine
     app.state.tokens = settings.tokens  # snapshot at start: token -> user_id
     app.state.faults_enabled = settings.faults_enabled
+    app.state.faults = faults = Faults(DOMAIN_FAULTS)
+    if settings.faults_enabled:  # controlled fault injection: test stands only, never by default
+        app.add_middleware(FaultMiddleware, faults=faults)
+
+        @app.get("/_faults")
+        def faults_state() -> dict:
+            return faults.state()
+
+        @app.post("/_faults/{name}")
+        def arm_fault(name: str, count: int = 1) -> dict:
+            try:
+                faults.arm(name, count)
+            except KeyError:
+                raise HTTPException(404, detail=f"unknown fault; known: {sorted(DOMAIN_FAULTS)}") from None
+            return faults.state()
+
+        @app.delete("/_faults")
+        def reset_faults() -> dict:
+            faults.reset()
+            return faults.state()
 
     @app.get("/health")
     def health(response: Response) -> dict:

@@ -51,13 +51,17 @@ def stack(clean_app, clean_domain, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(ROOT / "config"))
     monkeypatch.setenv("PROMPTS_DIR", str(ROOT / "prompts"))
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("FAULTS_ENABLED", "true")  # fault endpoints exist; nothing is armed by default
     seed_domain(clean_domain, DATA)
-    transport = httpx.ASGITransport(app=create_domain_app(Settings(), clean_domain))
+    domain_app = create_domain_app(Settings(), clean_domain)
+    # like a real server: an exception inside the domain app breaks the response instead of raising here
+    transport = httpx.ASGITransport(app=domain_app, raise_app_exceptions=False)
     app = create_app(Settings(), clean_app)
     app.state.domain_transport = transport
     app.state.resolve_identity = domain_resolver("http://domain", transport)
     app.state.llm = ScriptedLLM([])
-    return SimpleNamespace(client=TestClient(app), app=app, db=clean_app, domain_db=clean_domain, transport=transport)
+    return SimpleNamespace(client=TestClient(app), app=app, db=clean_app, domain_db=clean_domain, transport=transport,
+                           domain_app=domain_app)
 
 
 def script(stack, replies) -> ScriptedLLM:
@@ -235,7 +239,7 @@ def test_proposal_creates_nothing_until_confirmed_then_exactly_once(stack):
     ticket = first.json()["ticket"]
     assert (ticket["ticket_id"], ticket["user_id"], ticket["tenant_id"]) == ("T201", "alice", "aurora")
     again = confirm(stack, "alice", p, key="create-1")
-    assert again.status_code == 200 and again.json() == {"ticket": ticket, "replayed": True}
+    assert again.status_code == 200 and (again.json()["ticket"], again.json()["replayed"]) == (ticket, True)
     assert tickets(stack) == SEEDED_TICKETS + 1
 
 
@@ -274,9 +278,18 @@ def test_same_key_on_another_proposal_is_conflict(stack):
     assert r.status_code == 409 and r.json()["detail"]["code"] == "idempotency_key_reused"
 
 
-def test_lost_write_response_then_repeat_returns_same_ticket(stack):
+def test_lost_write_response_is_recovered_with_the_same_key(stack):
     p = propose(stack)["proposal"]
     stack.app.state.domain_transport = LoseFirstWrite(stack.transport)
+    r = confirm(stack, "alice", p, key="create-2")
+    assert r.status_code == 201 and r.json()["recovered_after_lost_response"] is True
+    assert r.json()["ticket"]["ticket_id"] == "T201"
+    assert tickets(stack) == SEEDED_TICKETS + 1  # created once, although the write was sent twice
+
+
+def test_lost_write_twice_then_client_repeat_returns_same_ticket(stack):
+    p = propose(stack)["proposal"]
+    stack.app.state.domain_transport = LoseFirstWrite(LoseFirstWrite(stack.transport))
     lost = confirm(stack, "alice", p, key="create-2")
     assert lost.status_code == 504 and lost.json()["detail"]["code"] == "outcome_unknown"
     assert tickets(stack) == SEEDED_TICKETS + 1  # the ticket WAS created

@@ -16,7 +16,7 @@ from common.config import RetrievalConfig
 from common.identity import Identity
 
 Mode = Literal["vector", "hybrid"]
-Evidence = Literal["ok", "weak", "none"]
+Evidence = Literal["ok", "weak", "none", "degraded"]  # degraded: vector part unavailable, lexical only
 
 # The single access/freshness rule shared by every branch of retrieval.
 ALLOWED = """
@@ -39,7 +39,7 @@ class Hit:
     source_kind: str
     rank: int
     rrf_score: float
-    similarity: float
+    similarity: float | None  # None when the vector part was unavailable
     vector_rank: int | None
     fts_rank: int | None
 
@@ -121,24 +121,46 @@ def rrf(rankings: list[list[str]], k: int) -> dict[str, float]:
     return scores
 
 
-def search(engine: Engine, embedder: Embedder, cfg: RetrievalConfig, identity: Identity, query: str,
-           top_k: int | None = None, mode: Mode | None = None) -> SearchResult:
+class VectorUnavailable(Exception):
+    """Injected fault: the vector part of retrieval is down."""
+
+
+def search(engine: Engine, embedder: Embedder | None, cfg: RetrievalConfig, identity: Identity, query: str,
+           top_k: int | None = None, mode: Mode | None = None, vector_down: bool = False) -> SearchResult:
+    """Hybrid/vector search. If the vector part fails (model, index or injected fault), fall back to
+    the lexical branch alone and mark evidence `degraded`; if that fails too, the error propagates."""
     started = time.perf_counter()
     mode = mode or cfg.mode
     top_k = top_k or cfg.top_k
     iv = index_version(cfg)
-    qv = to_pgvector(embedder.embed_queries([query])[0])
+    degraded: str | None = None
+    qv = None
+    try:
+        if vector_down or embedder is None:
+            raise VectorUnavailable("fault" if vector_down else "no embedding model")
+        qv = to_pgvector(embedder.embed_queries([query])[0])
+    except Exception as exc:  # noqa: BLE001 - any vector failure -> lexical fallback
+        degraded = type(exc).__name__
     params = {"iv": iv, "tenant": identity.tenant_id, "role": identity.role, "qv": qv}
     filters = {"active_only": True, "index_version": iv, "tenant_id": identity.tenant_id, "role": identity.role,
                "scopes": ["public", "tenant", "operator"] if identity.role == "operator" else ["public", "tenant"]}
 
     with engine.begin() as c:
-        vec = _vector_branch(c, params, cfg.candidates_per_branch)
-        fts = _fts_branch(c, params, query, cfg.candidates_per_branch) if mode == "hybrid" else []
-        fused = rrf([[cid for cid, _ in vec]] + ([[cid for cid, _ in fts]] if mode == "hybrid" else []), cfg.rrf_k)
+        vec: list[tuple[str, float]] = []
+        if degraded is None:
+            try:
+                with c.begin_nested():  # a failing vector query must not poison the transaction
+                    vec = _vector_branch(c, params, cfg.candidates_per_branch)
+            except Exception as exc:  # noqa: BLE001
+                degraded = type(exc).__name__
+        use_fts = mode == "hybrid" or degraded is not None
+        fts = _fts_branch(c, params, query, cfg.candidates_per_branch) if use_fts else []
+        fused = rrf(([[cid for cid, _ in vec]] if vec else []) + ([[cid for cid, _ in fts]] if use_fts else []),
+                    cfg.rrf_k)
         chosen = sorted(fused, key=lambda cid: (-fused[cid], cid))[:top_k]
+        similarity = "1 - (embedding <=> CAST(:qv AS vector))" if degraded is None else "CAST(NULL AS float)"
         rows = {r.chunk_id: r for r in c.execute(text(
-            f"SELECT c.*, 1 - (embedding <=> CAST(:qv AS vector)) AS similarity FROM app.chunks c "
+            f"SELECT c.*, {similarity} AS similarity FROM app.chunks c "
             f"WHERE c.chunk_id = ANY(:ids) AND {ALLOWED}"
         ), {**params, "ids": chosen}).mappings()}
         corpus = c.execute(text(
@@ -150,12 +172,16 @@ def search(engine: Engine, embedder: Embedder, cfg: RetrievalConfig, identity: I
     hits = [
         Hit(chunk_id=cid, document_id=r["document_id"], version=r["version"], title=r["title"], text=r["text"],
             scope=r["scope"], source_kind=r["source_kind"], rank=i, rrf_score=round(fused[cid], 6),
-            similarity=round(float(r["similarity"]), 4), vector_rank=vrank.get(cid), fts_rank=frank.get(cid))
+            similarity=round(float(r["similarity"]), 4) if r["similarity"] is not None else None, vector_rank=vrank.get(cid), fts_rank=frank.get(cid))
         for i, cid in enumerate((cid for cid in chosen if cid in rows), start=1)
         for r in [rows[cid]]
     ]
-    best = max((h.similarity for h in hits), default=None)
-    evidence: Evidence = "none" if best is None else ("ok" if best >= cfg.weak_evidence_similarity else "weak")
+    best = max((h.similarity for h in hits if h.similarity is not None), default=None)
+    evidence: Evidence
+    if degraded is not None:
+        evidence = "degraded" if hits else "none"
+    else:
+        evidence = "none" if best is None else ("ok" if best >= cfg.weak_evidence_similarity else "weak")
     return SearchResult(
         query=query, mode=mode, hits=hits, evidence=evidence, best_similarity=best, index_version=iv,
         corpus_version=corpus, filters=filters,

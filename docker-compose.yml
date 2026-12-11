@@ -69,6 +69,7 @@ services:
       APP_DATABASE_URL: postgresql+psycopg://app_user:${APP_DB_PASSWORD}@postgres:5432/nimbus
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CONFIG: ${CONFIG:-baseline}
+      FAULTS_ENABLED: ${FAULTS_ENABLED:-false}
       DOMAIN_BASE_URL: http://domain:8001
       PHOENIX_BASE_URL: http://phoenix:6006
     volumes:
