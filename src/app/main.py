@@ -1,16 +1,21 @@
-"""Support agent application: health, version and (task 2) knowledge search endpoints."""
+"""Support agent application: health, version, knowledge search (task 2), agent chat and proposals (task 3)."""
 import asyncio
+import hashlib
 import os
 import uuid
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
+from app.agent import AgentDeps, ConversationNotFound, run_turn
+from app.domain_client import DomainClient
 from app.health import check_http, check_llm, check_postgres, overall
-from app.identity import current_identity, domain_resolver
+from app.identity import Caller, current_caller, current_identity, domain_resolver
+from app.llm import LLM, OpenRouterLLM
+from app.proposals import ProposalError, confirm, get_proposal
 from app.rag.context import estimate_tokens, render_document
 from app.rag.embedder import Embedder, get_embedder
 from app.rag.search import log_retrieval, search
@@ -20,10 +25,19 @@ from common.db import make_engine
 from common.settings import Settings
 
 
+def load_prompt(prompts_dir, version: str) -> tuple[str, str]:
+    raw = (prompts_dir / f"system_{version}.md").read_bytes()
+    return raw.decode(), hashlib.sha256(raw).hexdigest()
+
+
 def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     cfg, cfg_sha = load_config(settings.config, settings.config_dir)  # fails fast on a bad config
-    app = FastAPI(title="NimbusDesk support agent", version="0.2.0")
+    system_prompt, prompt_sha = load_prompt(settings.prompts_dir, cfg.prompts.system_version)
+    app = FastAPI(title="NimbusDesk support agent", version="0.3.0")
+    app.state.cfg = cfg
     app.state.resolve_identity = domain_resolver(settings.domain_base_url)
+    app.state.domain_transport = None  # tests route domain calls to an in-process app
+    app.state.llm = None  # created on first chat request; tests put a ScriptedLLM here
     emb_cfg = cfg.retrieval.embeddings
 
     def embedder() -> Embedder:  # loaded on first use, then cached for the process
@@ -39,6 +53,8 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
             "config_version": cfg.config_version,
             "config_sha256": cfg_sha,
             "model": cfg.llm.model,
+            "prompt_version": cfg.prompts.system_version,
+            "prompt_sha256": prompt_sha,
         }
 
     @app.get("/health")
@@ -94,6 +110,96 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
                       "rrf_score": h.rrf_score, "vector_rank": h.vector_rank, "fts_rank": h.fts_rank,
                       "est_tokens": estimate_tokens(render_document(h), cpt)} for h in result.hits],
         }
+
+    # --- agent (task 3) ------------------------------------------------------------
+
+    def llm() -> LLM:
+        if app.state.llm is None:
+            key = settings.openrouter_api_key.get_secret_value()
+            if not key:
+                raise HTTPException(503, detail="LLM is not configured: OPENROUTER_API_KEY is empty")
+            app.state.llm = OpenRouterLLM(key, settings.openrouter_base_url, cfg.llm)
+        return app.state.llm
+
+    def domain_for(caller: Caller) -> DomainClient:
+        return DomainClient(settings.domain_base_url, caller.token, transport=app.state.domain_transport)
+
+    async def knowledge(identity: Identity, query: str):
+        return await asyncio.to_thread(search, engine, app.state.embedder(), app.state.cfg.retrieval, identity, query)
+
+    def require_db() -> Engine:
+        if engine is None:
+            raise HTTPException(503, detail="database not configured")
+        return engine
+
+    class ChatIn(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        message: str = Field(min_length=1, max_length=4000)
+        conversation_id: str | None = None
+
+    @app.post("/v1/chat")
+    async def chat(body: ChatIn, response: Response, caller: Annotated[Caller, Depends(current_caller)]) -> dict:
+        """One user turn: the agent may call tools, then answers. Streaming (SSE) arrives in task 5."""
+        deps = AgentDeps(engine=require_db(), llm=llm(), cfg=app.state.cfg, system_prompt=system_prompt,
+                         prompt_version=cfg.prompts.system_version, search=knowledge, domain=domain_for(caller))
+        try:
+            result = await run_turn(deps, caller.identity, body.conversation_id, body.message)
+        except ConversationNotFound:
+            raise HTTPException(404, detail="conversation not found") from None
+        response.headers["X-Request-ID"] = result.request_id
+        return result.to_dict()
+
+    class ConfirmIn(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        content_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @app.get("/v1/proposals/{proposal_id}")
+    async def read_proposal(proposal_id: str, me: Annotated[Identity, Depends(current_identity)]) -> dict:
+        p = await asyncio.to_thread(get_proposal, require_db(), me, proposal_id)
+        if p is None:
+            raise HTTPException(404, detail="proposal not found")
+        return p
+
+    @app.post("/v1/proposals/{proposal_id}/confirm")
+    async def confirm_proposal(
+        proposal_id: str, body: ConfirmIn, response: Response, caller: Annotated[Caller, Depends(current_caller)],
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> dict:
+        """The only way a ticket gets created: an explicit client command for one exact proposal."""
+        if not idempotency_key or len(idempotency_key) > 200:
+            raise HTTPException(400, detail="Idempotency-Key header (1..200 chars) is required")
+        try:
+            ticket, replayed = await confirm(require_db(), caller.identity, domain_for(caller), proposal_id,
+                                             body.content_sha256, idempotency_key)
+        except ProposalError as exc:
+            raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.detail}) from None
+        response.status_code = 200 if replayed else 201
+        return {"ticket": ticket, "replayed": replayed}
+
+    @app.get("/v1/requests/{request_id}")
+    async def read_request(request_id: str, me: Annotated[Identity, Depends(current_identity)]) -> dict:
+        """State and journal of one agent request (owner only): what was called, with what result."""
+        def load() -> dict | None:
+            with require_db().connect() as c:
+                row = c.execute(text("SELECT * FROM app.agent_requests WHERE request_id = :r AND user_id = :u"),
+                                {"r": request_id, "u": me.user_id}).mappings().one_or_none()
+                if row is None:
+                    return None
+                calls = c.execute(text("SELECT step, name, arguments, status, error_code, result, latency_ms "
+                                       "FROM app.tool_calls WHERE request_id = :r ORDER BY id"),
+                                  {"r": request_id}).mappings().all()
+                retr = c.execute(text("SELECT query, evidence, results FROM app.retrieval_events "
+                                      "WHERE request_id = :r ORDER BY created_at"), {"r": request_id}).mappings().all()
+            return {**{k: (str(v) if k in ("conversation_id", "started_at", "finished_at") else
+                          float(v) if k.startswith("cost") and v is not None else v) for k, v in row.items()},
+                    "tool_calls": [dict(r) for r in calls], "retrievals": [dict(r) for r in retr]}
+
+        data = await asyncio.to_thread(load)
+        if data is None:
+            raise HTTPException(404, detail="request not found")
+        return data
 
     return app
 

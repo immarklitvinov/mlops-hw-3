@@ -18,6 +18,9 @@ class LLMConfig(_Strict):
     max_output_tokens: int = Field(gt=0)
     timeout_s: float = Field(gt=0)
     max_retries: int = Field(ge=0)
+    price_input_usd_per_mtok: float = Field(ge=0)   # USD per 1M input tokens
+    price_output_usd_per_mtok: float = Field(ge=0)  # USD per 1M output tokens
+    price_source: str
 
 
 class PromptsConfig(_Strict):
@@ -56,6 +59,7 @@ class BudgetsConfig(_Strict):
     max_agent_steps: int = Field(gt=0)
     max_llm_calls: int = Field(gt=0)
     max_tool_calls: int = Field(ge=0)
+    max_repeated_tool_calls: int = Field(ge=0)  # identical (tool, arguments) calls tolerated per request
     request_deadline_s: float = Field(gt=0)
     max_concurrency: int = Field(gt=0)
 

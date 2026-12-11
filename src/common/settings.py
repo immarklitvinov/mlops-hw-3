@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     config_dir: Path = Path("config")
     data_dir: Path = Path("data")
     models_dir: Path = Path("/opt/models")
+    prompts_dir: Path = Path("prompts")
 
     domain_base_url: str = "http://domain:8001"
     phoenix_base_url: str = "http://phoenix:6006"

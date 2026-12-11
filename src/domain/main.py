@@ -42,6 +42,16 @@ def create_app(settings: Settings, engine: Engine) -> FastAPI:
             ).mappings().one()
         return dict(row)
 
+    @app.get("/v1/services")
+    def services(me: Me) -> list[dict]:
+        """Known service ids and their regions: the agent validates service_id against this list."""
+        with engine.connect() as c:
+            rows = c.execute(text(
+                "SELECT service_id, array_agg(region ORDER BY region) AS regions "
+                "FROM domain.service_statuses GROUP BY service_id ORDER BY service_id"
+            )).all()
+        return [{"service_id": r.service_id, "regions": list(r.regions)} for r in rows]
+
     @app.get("/v1/services/{service_id}/status", response_model=StatusOut)
     def service_status(
         me: Me,

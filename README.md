@@ -4,7 +4,7 @@ LLM support agent for the fictional NimbusDesk service: RAG over versioned docum
 tools over a separate HTTP service, long-term memory, streaming, tracing, evaluation.
 Assignment: [`mlops-hw-3-base`](https://github.com/KissOfTheVoid/mlops-hw-3-base) (`ASSIGNMENT.md`).
 
-Status: **task 1 (reproducible launch)** and **task 2 (RAG)** are implemented. Tasks 3–8 are in progress.
+Status: tasks **1 (reproducible launch)**, **2 (RAG)** and **3 (agent and tools)** are implemented. Tasks 4–8 are in progress.
 
 ## Quick start (clean clone)
 
@@ -35,6 +35,8 @@ make test           # automatic checks, no paid LLM calls
 | `make test` | `pytest` in the `tester` container against the separate database `nimbus_test`. Any request to `openrouter.ai` from tests fails the test |
 | `make search Q="…" [WHO=alice] [MODE=vector\|hybrid] [K=5]` | Show what retrieval returns for this user and question (ranks, similarity, trust) |
 | `make retrieval-eval [SPLIT=dev\|eval] [K=5]` | hit@k of labelled scenario steps for both modes, plus freshness/access violations (must be 0). No LLM |
+| `make chat [WHO=alice]` | Interactive chat with the agent, **real model**. `/confirm` creates the last proposed ticket, `/new`, `/trace`, `/quit` |
+| `make case CASE=dev-08` | One scenario on the live stack, **real model**: tools vs `required_tools`, sources vs `expected_sources`, facts/effects to check by eye. Does not reset state (task 7 does) |
 | `make eval CONFIG=baseline` | Not implemented yet (task 7), exits with code 2 |
 | `make load CONFIG=baseline CONCURRENCY=4` | Not implemented yet (task 7), exits with code 2 |
 | `make down` | Stop containers; volumes (data) are kept |
@@ -134,6 +136,57 @@ printed `cases_eval` similarities, which were not used to tune anything else.
 Known limitation: Postgres parses `NOTE-731` as `note` + `-731`; a query written as `NOTE 731`
 matches the code only through the vector branch.
 
+## Agent and tools (task 3)
+
+Model: `anthropic/claude-haiku-5.5` via OpenRouter (OpenAI-compatible API, `openai` SDK). Needed
+capabilities: native tool calling, 6k-token input budget per call (model context is far larger),
+streaming (task 5). Price in `config/baseline.yaml` (`$0.10 / $0.50` per 1M input/output tokens,
+source and date recorded there); OpenRouter's own per-call cost is also stored when it reports one.
+
+```
+POST /v1/chat {message, conversation_id?}   (Bearer token -> identity via domain /v1/me)
+  -> system prompt (prompts/system_v1.md) + history (within budget) + question
+  -> LLM picks tools -> trusted code validates arguments -> runs them WITH THE USER'S TOKEN -> LLM ...
+  -> answer, sources (only documents retrieved in this request), tool journal, proposal?, state
+```
+
+| Tool | Source | Guard before execution |
+|---|---|---|
+| `search_knowledge(query)` | RAG of task 2 | access/freshness filter in SQL; documents rendered as untrusted data |
+| `get_account()` | domain `GET /v1/account` | no arguments at all: tenant comes from the token |
+| `get_service_status(service_id, region?)` | domain `GET /v1/services/{id}/status` | id pattern + must be in domain `GET /v1/services` |
+| `get_ticket(ticket_id)` | domain `GET /v1/tickets/{id}` | `^T\d{1,9}$`; domain returns 404 for missing *and* foreign tickets |
+| `create_ticket(service_id, subject, description, priority)` | `app.proposals` | creates a **proposal only** |
+
+- Every schema has `additionalProperties: false`: an argument such as `tenant_id` is rejected, not ignored.
+  Unknown tool, bad JSON, schema violation, domain 404/5xx → a controlled error returned to the
+  model (`{"error": code, "message": …}`), never an exception. Results are validated against
+  result schemas too. Every call (also rejected ones) is journaled in `app.tool_calls`.
+- **Who the user is never comes from the model.** The app forwards the caller's own bearer token
+  to the domain service, so the domain's visibility rules apply; the app has no privileged token.
+- **Limits** (`budgets`, checked before each LLM call/tool call): `max_agent_steps`,
+  `max_llm_calls`, `max_tool_calls`, `max_repeated_tool_calls` (same tool + same arguments),
+  estimated `context.max_input_tokens`, `request_deadline_s`. Hitting one ends the request in
+  state `limit_reached` with a reason and an explanation; LLM errors end it in `failed`. States
+  are stored in `app.agent_requests`; only `completed` answers enter dialogue history.
+- **Confirmation.** `create_ticket` stores a proposal (`pending`) with a content hash. A ticket is
+  created only by `POST /v1/proposals/{id}/confirm` with `{"content_sha256"}` and an
+  `Idempotency-Key` header — a client command, not a chat message:
+  - only the author can confirm (others get 404), only that exact content (hash), only while the
+    proposal is current: a new proposal **or any new user message** in the conversation makes it
+    `superseded` → 409. So "да" in chat creates nothing, and an edited proposal needs a new confirmation;
+  - the domain ticket is created with `Idempotency-Key: proposal-<id>`: one proposal → at most one
+    ticket. If the answer to the write is lost, the confirmation returns 504 `outcome_unknown`,
+    the proposal stays `confirming`, and a repeat returns the same ticket;
+  - client keys are unique per user: the same key on another proposal → 409.
+- **Citations.** The answer cites `[document_id vN]`; only documents actually retrieved in this
+  request count as `sources`, others are reported as `invalid_citations`.
+- `GET /v1/requests/{request_id}` (owner only): state, tokens, cost, tool journal, retrievals.
+
+Tests (`tests/test_agent.py`) use a scripted model (`ScriptedLLM`) and an in-process domain
+service: they prove contracts (validation, access, limits, confirmation, idempotency), not answer
+quality. Quality with the real model: `make case`, then task 7.
+
 ## Configuration and secrets
 
 - `config/<name>.yaml` — versioned agent settings (model, generation, timeouts, budgets,
@@ -152,8 +205,9 @@ docker/postgres/   first-start SQL: roles, schemas, pgvector, test DB
 migrations/        Alembic per schema (app, domain)
 src/common/        settings, config schema, DB helpers
 src/domain/        NimbusDesk HTTP service
-src/app/           agent application; src/app/rag/: chunker, embedder, indexer, search, context
-scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, demo_p1.sh
+src/app/           agent application: agent loop, tools, llm, proposals, domain_client; rag/: chunker, embedder, indexer, search, context
+prompts/           versioned system prompts (system_v1.md), selected by config prompts.system_version
+scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, demo_p1.sh
 tests/             pytest (unit + DB tests on nimbus_test)
 data/ tools/ reports/   supplied by the assignment, unchanged
 docs/superpowers/  design specs and implementation plans

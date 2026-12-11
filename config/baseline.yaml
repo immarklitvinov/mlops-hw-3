@@ -1,6 +1,6 @@
 # Versioned agent configuration. No secrets here: they live in .env.
 # Numbers are starting values; retrieval ones were checked with `make retrieval-eval`.
-config_version: baseline-0.2.0
+config_version: baseline-0.3.0
 llm:
   provider: openrouter
   model: anthropic/claude-haiku-5.5
@@ -8,8 +8,11 @@ llm:
   max_output_tokens: 800
   timeout_s: 30
   max_retries: 2
+  price_input_usd_per_mtok: 0.10
+  price_output_usd_per_mtok: 0.50
+  price_source: "openrouter.ai/anthropic/claude-haiku-5.5, checked 2026-12-11"
 prompts:
-  system_version: v1          # prompts appear in task 3
+  system_version: v1          # prompts/system_v1.md
 retrieval:
   mode: hybrid                # vector | hybrid (vector + Postgres full-text, fused with RRF)
   top_k: 5
@@ -28,9 +31,10 @@ retrieval:
 context:
   max_input_tokens: 6000      # budget for everything sent to the LLM in one call
   chars_per_token: 3.0        # local estimate (no public tokenizer for the model); conservative for Russian
-budgets:                      # enforced from tasks 3/5
+budgets:                      # checked before every LLM call / tool call (src/app/agent.py)
   max_agent_steps: 6
   max_llm_calls: 6
   max_tool_calls: 8
+  max_repeated_tool_calls: 1  # the 2nd identical call gets an error; the 3rd ends the request
   request_deadline_s: 60
   max_concurrency: 4

@@ -1,5 +1,5 @@
 # NimbusDesk support agent — MLOps HW3.
-# Requires only Docker (with Compose v2) and make on the host; `make env` also needs python3 >= 3.10.
+# Requires Docker (with Compose v2) and make on the host; `make env`, `make chat`, `make case` need python3 >= 3.10.
 
 SHELL := /bin/bash
 COMPOSE := docker compose
@@ -9,7 +9,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval eval load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case eval load down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -48,6 +48,13 @@ search: ## Try retrieval: make search Q="вопрос" WHO=alice [MODE=vector|hy
 
 retrieval-eval: ## Retrieval hit@k on labelled scenarios, both modes, no LLM: [SPLIT=dev|eval] [K=5]
 	@$(COMPOSE) exec -T app python -m scripts.retrieval_eval --split $(or $(SPLIT),dev) $(if $(K),--k $(K))
+
+chat: _require_env ## Talk to the agent, REAL model (costs money): make chat [WHO=alice]; /confirm /new /trace /quit
+	@python3 scripts/chat.py --user $(or $(WHO),alice)
+
+case: _require_env ## Run one scenario on the live stack, REAL model (costs money): make case CASE=dev-08
+	@test -n "$(CASE)" || { echo "usage: make case CASE=dev-08"; exit 2; }
+	@python3 scripts/run_case.py $(CASE)
 
 eval: ## Quality evaluation with the real model (task 7)
 	@echo "make eval CONFIG=$(CONFIG): not implemented yet (task 7)"; exit 2
