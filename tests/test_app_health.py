@@ -23,7 +23,7 @@ def client(monkeypatch):
 
 def test_version_reports_config_hash(client):
     body = client.get("/version").json()
-    assert body["config_version"] == "baseline-0.3.0"
+    assert body["config_version"] == "baseline-0.4.0"
     assert body["config_sha256"] == hashlib.sha256((ROOT / "config/baseline.yaml").read_bytes()).hexdigest()
     assert body["model"] == "anthropic/claude-haiku-5.5"
 

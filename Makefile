@@ -9,7 +9,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval chat case eval load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex eval load down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -49,7 +49,10 @@ search: ## Try retrieval: make search Q="вопрос" WHO=alice [MODE=vector|hy
 retrieval-eval: ## Retrieval hit@k on labelled scenarios, both modes, no LLM: [SPLIT=dev|eval] [K=5]
 	@$(COMPOSE) exec -T app python -m scripts.retrieval_eval --split $(or $(SPLIT),dev) $(if $(K),--k $(K))
 
-chat: _require_env ## Talk to the agent, REAL model (costs money): make chat [WHO=alice]; /confirm /new /trace /quit
+memory-reindex: ## Rebuild the memory vector index from the source of truth [SYNC=1: only fix lag]
+	@$(COMPOSE) exec -T app python -m scripts.memory_reindex $(if $(SYNC),--sync)
+
+chat: _require_env ## Talk to the agent, REAL model (costs money): make chat [WHO=alice]; /help for commands
 	@python3 scripts/chat.py --user $(or $(WHO),alice)
 
 case: _require_env ## Run one scenario on the live stack, REAL model (costs money): make case CASE=dev-08

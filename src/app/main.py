@@ -1,20 +1,23 @@
 """Support agent application: health, version, knowledge search (task 2), agent chat and proposals (task 3)."""
 import asyncio
 import hashlib
+import logging
 import os
 import uuid
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, text
 
-from app.agent import AgentDeps, ConversationNotFound, run_turn
+from app.agent import AgentDeps, ConversationBusy, ConversationNotFound, fail_interrupted, run_turn
 from app.domain_client import DomainClient
 from app.health import check_http, check_llm, check_postgres, overall
 from app.identity import Caller, current_caller, current_identity, domain_resolver
 from app.llm import LLM, OpenRouterLLM
+from app.memory import KEY_PATTERN, delete as memory_delete, list_memories, sync_index, upsert as memory_upsert
 from app.proposals import ProposalError, confirm, get_proposal
 from app.rag.context import estimate_tokens, render_document
 from app.rag.embedder import Embedder, get_embedder
@@ -23,6 +26,8 @@ from common.identity import Identity
 from common.config import load_config
 from common.db import make_engine
 from common.settings import Settings
+
+log = logging.getLogger("app")
 
 
 def load_prompt(prompts_dir, version: str) -> tuple[str, str]:
@@ -33,7 +38,19 @@ def load_prompt(prompts_dir, version: str) -> tuple[str, str]:
 def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     cfg, cfg_sha = load_config(settings.config, settings.config_dir)  # fails fast on a bad config
     system_prompt, prompt_sha = load_prompt(settings.prompts_dir, cfg.prompts.system_version)
-    app = FastAPI(title="NimbusDesk support agent", version="0.3.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if engine is not None:  # requests left running by a crashed/restarted process can never finish
+            n = await asyncio.to_thread(fail_interrupted, engine)
+            if n:
+                log.warning("marked %d interrupted requests as failed", n)
+        yield
+        if app.state.background:
+            await asyncio.gather(*app.state.background, return_exceptions=True)
+
+    app = FastAPI(title="NimbusDesk support agent", version="0.4.0", lifespan=lifespan)
+    app.state.background = set()  # memory indexing tasks
+    app.state.memory_indexing = True  # tests switch it off to simulate a lagging index
     app.state.cfg = cfg
     app.state.resolve_identity = domain_resolver(settings.domain_base_url)
     app.state.domain_transport = None  # tests route domain calls to an in-process app
@@ -127,6 +144,12 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     async def knowledge(identity: Identity, query: str):
         return await asyncio.to_thread(search, engine, app.state.embedder(), app.state.cfg.retrieval, identity, query)
 
+    def optional_embedder():
+        try:
+            return app.state.embedder()
+        except Exception:  # noqa: BLE001 - no model: memory recall falls back to the source of truth
+            return None
+
     def require_db() -> Engine:
         if engine is None:
             raise HTTPException(503, detail="database not configured")
@@ -142,11 +165,15 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     async def chat(body: ChatIn, response: Response, caller: Annotated[Caller, Depends(current_caller)]) -> dict:
         """One user turn: the agent may call tools, then answers. Streaming (SSE) arrives in task 5."""
         deps = AgentDeps(engine=require_db(), llm=llm(), cfg=app.state.cfg, system_prompt=system_prompt,
-                         prompt_version=cfg.prompts.system_version, search=knowledge, domain=domain_for(caller))
+                         prompt_version=cfg.prompts.system_version, search=knowledge, domain=domain_for(caller),
+                         embedder=optional_embedder)
         try:
             result = await run_turn(deps, caller.identity, body.conversation_id, body.message)
         except ConversationNotFound:
             raise HTTPException(404, detail="conversation not found") from None
+        except ConversationBusy:
+            raise HTTPException(409, detail={"code": "conversation_busy",
+                                             "message": "another request of this conversation is still running"}) from None
         response.headers["X-Request-ID"] = result.request_id
         return result.to_dict()
 
@@ -177,6 +204,55 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
             raise HTTPException(exc.status, detail={"code": exc.code, "message": exc.detail}) from None
         response.status_code = 200 if replayed else 201
         return {"ticket": ticket, "replayed": replayed}
+
+    # --- memory (task 4): explicit client commands; the model only reads ----------------
+
+    def schedule_index(user_id: str) -> None:
+        """Index after the write is committed; the source of truth is already correct without it."""
+        if not app.state.memory_indexing:
+            return
+        emb = optional_embedder()
+        if emb is None:
+            return
+
+        async def run():
+            try:
+                await asyncio.to_thread(sync_index, require_db(), emb, user_id)
+            except Exception:  # noqa: BLE001 - the index may lag; recall re-checks the source of truth
+                log.exception("memory indexing failed for %s", user_id)
+
+        task = asyncio.create_task(run())
+        app.state.background.add(task)
+        task.add_done_callback(app.state.background.discard)
+
+    MemoryKey = Annotated[str, Path(pattern=KEY_PATTERN)]
+
+    class MemoryIn(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        value: str = Field(min_length=1, max_length=500)
+
+    @app.get("/v1/memories")
+    async def memories(me: Annotated[Identity, Depends(current_identity)]) -> dict:
+        return {"memories": await asyncio.to_thread(list_memories, require_db(), me)}
+
+    @app.put("/v1/memories/{key}")
+    async def remember(key: MemoryKey, body: MemoryIn, response: Response,
+                       me: Annotated[Identity, Depends(current_identity)]) -> dict:
+        """Save a fact or change it (version + 1). Owner = the token's user."""
+        fact, outcome = await asyncio.to_thread(memory_upsert, require_db(), me, key, body.value)
+        response.status_code = 201 if outcome == "created" else 200
+        if outcome != "unchanged":
+            schedule_index(me.user_id)
+        return {"memory": fact, "outcome": outcome}
+
+    @app.delete("/v1/memories/{key}")
+    async def forget(key: MemoryKey, me: Annotated[Identity, Depends(current_identity)]) -> dict:
+        fact = await asyncio.to_thread(memory_delete, require_db(), me, key)
+        if fact is None:
+            raise HTTPException(404, detail="memory not found")
+        schedule_index(me.user_id)
+        return {"memory": fact, "outcome": "deleted"}
 
     @app.get("/v1/requests/{request_id}")
     async def read_request(request_id: str, me: Annotated[Identity, Depends(current_identity)]) -> dict:

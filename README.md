@@ -4,7 +4,7 @@ LLM support agent for the fictional NimbusDesk service: RAG over versioned docum
 tools over a separate HTTP service, long-term memory, streaming, tracing, evaluation.
 Assignment: [`mlops-hw-3-base`](https://github.com/KissOfTheVoid/mlops-hw-3-base) (`ASSIGNMENT.md`).
 
-Status: tasks **1 (reproducible launch)**, **2 (RAG)** and **3 (agent and tools)** are implemented. Tasks 4–8 are in progress.
+Status: tasks **1 (reproducible launch)**, **2 (RAG)**, **3 (agent and tools)** and **4 (memory)** are implemented. Tasks 5–8 are in progress.
 
 ## Quick start (clean clone)
 
@@ -35,7 +35,8 @@ make test           # automatic checks, no paid LLM calls
 | `make test` | `pytest` in the `tester` container against the separate database `nimbus_test`. Any request to `openrouter.ai` from tests fails the test |
 | `make search Q="…" [WHO=alice] [MODE=vector\|hybrid] [K=5]` | Show what retrieval returns for this user and question (ranks, similarity, trust) |
 | `make retrieval-eval [SPLIT=dev\|eval] [K=5]` | hit@k of labelled scenario steps for both modes, plus freshness/access violations (must be 0). No LLM |
-| `make chat [WHO=alice]` | Interactive chat with the agent, **real model**. `/confirm` creates the last proposed ticket, `/new`, `/trace`, `/quit` |
+| `make chat [WHO=alice]` | Interactive chat with the agent, **real model**. `/confirm` creates the last proposed ticket; `/remember KEY VALUE`, `/forget KEY`, `/memories`; `/new`, `/trace`, `/help` |
+| `make memory-reindex [SYNC=1]` | Rebuild the memory vector index from `app.memories` (removed facts stay removed); `SYNC=1` only fixes lag |
 | `make case CASE=dev-08` | One scenario on the live stack, **real model**: tools vs `required_tools`, sources vs `expected_sources`, facts/effects to check by eye. Does not reset state (task 7 does) |
 | `make eval CONFIG=baseline` | Not implemented yet (task 7), exits with code 2 |
 | `make load CONFIG=baseline CONCURRENCY=4` | Not implemented yet (task 7), exits with code 2 |
@@ -187,6 +188,35 @@ Tests (`tests/test_agent.py`) use a scripted model (`ScriptedLLM`) and an in-pro
 service: they prove contracts (validation, access, limits, confirmation, idempotency), not answer
 quality. Quality with the real model: `make case`, then task 7.
 
+## Memory and conversation state (task 4)
+
+| What | Where | Rule |
+|---|---|---|
+| Dialogues, messages | `app.conversations`, `app.messages` | owner = token's user; another user's conversation → 404 |
+| Request state | `app.agent_requests.state` | `running` → `completed` / `limit_reached` / `failed`; only `completed` answers enter history |
+| Memory facts (**source of truth**) | `app.memories` | owner, stable `memory_id`, `version`, `deleted` flag; rows are never physically removed |
+| Memory vector index | `app.memory_vectors` (pgvector HNSW, e5) | derived, may lag; stores the version it was built from |
+
+- **Writes are client commands, the model only reads.** `PUT /v1/memories/{key}` saves or changes a
+  fact (`version + 1`, same `memory_id`), `DELETE /v1/memories/{key}` sets the `deleted` flag,
+  `GET /v1/memories` lists. The agent has no memory-writing tool, so a document such as NOTE-997
+  cannot plant a fact.
+- **Indexing** runs in the background after the write is committed (or `make memory-reindex`).
+- **Recall** (each turn, trusted code): own-user candidates from the vector index (`user_id` in SQL)
+  plus the newest not-yet-indexed facts → **re-read by `memory_id` from `app.memories`**: flagged
+  `deleted` → dropped; value and version always come from the source of truth. So a removed or
+  replaced fact cannot reach the model even while the index still holds its old vector, and a
+  rebuild cannot bring removals back. If the index fails, recall falls back to the source of truth.
+  The trace (`context.memory` in the chat response and `GET /v1/requests/{id}`) lists used facts,
+  their versions, `index_stale` and dropped candidates.
+- **Memory is the user's claims, not facts** (`prompts/system_v2.md`): plan, payments and statuses
+  come from tools even if memory says otherwise; memory authorizes nothing.
+- **Two concurrent requests in one conversation: the second is refused** with
+  `409 conversation_busy` (check and `running` insert happen in one transaction under a row lock of
+  the conversation). Different conversations run in parallel. A `running` request left by a crashed
+  process is closed as `failed/interrupted` at application start, or `failed/abandoned` once older
+  than the request deadline + 30 s, so it never blocks the conversation forever.
+
 ## Configuration and secrets
 
 - `config/<name>.yaml` — versioned agent settings (model, generation, timeouts, budgets,
@@ -205,9 +235,9 @@ docker/postgres/   first-start SQL: roles, schemas, pgvector, test DB
 migrations/        Alembic per schema (app, domain)
 src/common/        settings, config schema, DB helpers
 src/domain/        NimbusDesk HTTP service
-src/app/           agent application: agent loop, tools, llm, proposals, domain_client; rag/: chunker, embedder, indexer, search, context
+src/app/           agent application: agent loop, tools, llm, proposals, memory, domain_client; rag/: chunker, embedder, indexer, search, context
 prompts/           versioned system prompts (system_v1.md), selected by config prompts.system_version
-scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, demo_p1.sh
+scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, memory_reindex, demo_p1.sh
 tests/             pytest (unit + DB tests on nimbus_test)
 data/ tools/ reports/   supplied by the assignment, unchanged
 docs/superpowers/  design specs and implementation plans

@@ -12,7 +12,7 @@ CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
 
 def test_baseline_loads():
     cfg, digest = load_config("baseline", CONFIG_DIR)
-    assert cfg.config_version == "baseline-0.3.0"
+    assert cfg.config_version == "baseline-0.4.0"
     assert cfg.retrieval.embeddings.model == "intfloat/multilingual-e5-small"
     assert cfg.llm.model == "anthropic/claude-haiku-5.5"
     assert len(digest) == 64

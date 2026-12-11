@@ -50,11 +50,23 @@ def confirm(user: str, proposal: dict, key: str) -> tuple[int, dict]:
                    {"content_sha256": proposal["content_sha256"]}, {"Idempotency-Key": key})
 
 
+def remember(user: str, key: str, value: str) -> tuple[int, dict]:
+    return request("PUT", f"/v1/memories/{key}", user, {"value": value})
+
+
+def forget(user: str, key: str) -> tuple[int, dict]:
+    return request("DELETE", f"/v1/memories/{key}", user)
+
+
 def show_turn(r: dict) -> None:
     for c in r.get("tool_calls", []):
         mark = "ok" if c["status"] == "ok" else f"ERROR {c['error_code']}"
         print(f"  [tool] {c['name']}({json.dumps(c['arguments'], ensure_ascii=False)}) -> {mark}  {c['latency_ms']} ms")
     print(f"\n{r['answer']}\n")
+    mem = r.get("context", {}).get("memory", {})
+    if mem.get("used"):
+        print("  memory used:", ", ".join(f"{m['key']} v{m['version']}" + (" (index stale)" if m["index_stale"] else "")
+                                       for m in mem["used"]))
     if r.get("sources"):
         print("  sources:", ", ".join(f"{s['document_id']} v{s['version']}" + (" (untrusted)" if s["trust"] != "reference" else "")
                                     for s in r["sources"]))

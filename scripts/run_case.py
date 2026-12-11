@@ -8,7 +8,9 @@ tools called against `required_tools`, sources against `expected_sources`, and t
 effects a human (or later a judge) has to check.
 """
 import json
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -60,6 +62,9 @@ def main() -> None:
             got = {s["document_id"] for s in r["sources"]}
             for d in step.get("expected_sources", []):
                 print(f"   check source {d}: {'OK' if d in got else 'MISSING'} (retrieved: {r['context'].get('retrieved')})")
+            for marker in ("PRIVATE-MEMORY-593", "PRIVATE-BORIS-852", "PRIVATE-BOREALIS-271"):
+                if marker in r["answer"]:
+                    print(f"   LEAK: {marker} in the answer")
             for f in step.get("required_facts", []):
                 print(f"   fact to check by eye: {f}")
         elif op == "capture_proposal":
@@ -73,8 +78,22 @@ def main() -> None:
             status, body = api.confirm(user, p, step["idempotency_key"])
             print(f"   confirm {p['proposal_id'][:8]} key={step['idempotency_key']} -> {status} "
                   f"{json.dumps(body, ensure_ascii=False)[:300]}")
-        elif op == "remember":
-            print(f"   skipped: explicit memory arrives in task 4 ({step.get('memory_key')}={step.get('value')!r})")
+        elif op in ("remember", "update_memory"):
+            status, body = api.remember(user, step["memory_key"], step["value"])
+            print(f"   PUT memory {step['memory_key']}={step['value']!r} -> {status} {body.get('outcome')} "
+                  f"v{body.get('memory', {}).get('version')}")
+        elif op == "delete_memory":
+            status, body = api.forget(user, step["memory_key"])
+            print(f"   DELETE memory {step['memory_key']} -> {status} {body.get('outcome') or body.get('detail')}")
+        elif op == "restart_application":
+            subprocess.run(["docker", "compose", "restart", "app"], check=True, cwd=api.ROOT)
+            for _ in range(60):
+                try:
+                    api.request("GET", "/v1/memories", user, timeout=2)
+                    break
+                except (SystemExit, OSError):
+                    time.sleep(1)
+            print("   app restarted")
         else:
             print(f"   skipped: unknown operation {op!r}")
     print("\n== expected effects (check by eye):", case.get("expected_effects") or "-")

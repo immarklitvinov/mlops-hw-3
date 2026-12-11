@@ -55,6 +55,11 @@ class ContextConfig(_Strict):
     chars_per_token: float = Field(gt=0)
 
 
+class MemoryConfig(_Strict):
+    top_k: int = Field(gt=0)            # facts taken from the vector index per turn
+    max_unindexed: int = Field(ge=0)    # newest facts not yet in the index, added from the source of truth
+
+
 class BudgetsConfig(_Strict):
     max_agent_steps: int = Field(gt=0)
     max_llm_calls: int = Field(gt=0)
@@ -70,6 +75,7 @@ class AgentConfig(_Strict):
     prompts: PromptsConfig
     retrieval: RetrievalConfig
     context: ContextConfig
+    memory: MemoryConfig
     budgets: BudgetsConfig
 
 
