@@ -66,6 +66,7 @@ def main() -> None:
             if last_request:
                 status, body = api.request("GET", f"/v1/requests/{last_request}", args.user)
                 print(json.dumps(body, ensure_ascii=False, indent=2)[:6000])
+                print(f"  span tree: make trace ID={last_request}   Phoenix: http://127.0.0.1:6006 (trace id = request id)")
             continue
         if line == "/confirm":
             if not proposal:

@@ -4,12 +4,13 @@ import hashlib
 import json
 import logging
 import os
+import time
 import uuid
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, text
@@ -25,6 +26,7 @@ from app.proposals import ProposalError, confirm, get_proposal
 from app.rag.context import estimate_tokens, render_document
 from app.rag.embedder import Embedder, get_embedder
 from app.rag.search import log_retrieval, search
+from app import telemetry
 from app.slots import Slots
 from common.faults import APP_FAULTS, Faults
 from common.identity import Identity
@@ -40,6 +42,33 @@ def load_prompt(prompts_dir, version: str) -> tuple[str, str]:
     return raw.decode(), hashlib.sha256(raw).hexdigest()
 
 
+class AcceptedAt:
+    """Pure ASGI middleware (does not buffer streams): stamps the moment a request arrived, before
+    authentication and slot waiting, so TTFT and the deadline start where the user's wait starts."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            scope.setdefault("state", {})["accepted"] = (time.perf_counter(), time.time_ns())
+        await self.app(scope, receive, send)
+
+
+def accepted(request: Request) -> tuple[float, int]:
+    return getattr(request.state, "accepted", None) or (time.perf_counter(), time.time_ns())
+
+
+def known_secrets(settings: Settings) -> list[str]:
+    """Exact secret values masked in every trace attribute (on top of the generic patterns)."""
+    from sqlalchemy.engine import make_url
+    out = [settings.openrouter_api_key.get_secret_value(), *settings.tokens]
+    for url in (settings.app_database_url, settings.domain_database_url):
+        if url is not None:
+            out.append(make_url(url.get_secret_value()).password or "")
+    return [x for x in out if x]
+
+
 def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     cfg, cfg_sha = load_config(settings.config, settings.config_dir)  # fails fast on a bad config
     system_prompt, prompt_sha = load_prompt(settings.prompts_dir, cfg.prompts.system_version)
@@ -53,7 +82,10 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
         if app.state.background:
             await asyncio.gather(*app.state.background, return_exceptions=True)
 
-    app = FastAPI(title="NimbusDesk support agent", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="NimbusDesk support agent", version="0.6.0", lifespan=lifespan)
+    app.add_middleware(AcceptedAt)
+    telemetry.configure(engine, settings.phoenix_base_url or None, known_secrets(settings),
+                        sync=settings.trace_export_sync)
     app.state.background = set()  # memory indexing tasks
     app.state.memory_indexing = True  # tests switch it off to simulate a lagging index
     app.state.slots = Slots()
@@ -181,16 +213,25 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
 
     ChatKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=200)]
 
-    async def take_slot() -> None:
+    async def take_slot(request: Request) -> float:
+        """Wait for a free slot; returns the wait in ms. A refusal is traced too (it is a user-visible error)."""
         b = app.state.cfg.budgets
+        t = time.perf_counter()
         if not await app.state.slots.acquire(b.max_concurrency, b.queue_timeout_s):
+            span = telemetry.start_root("agent.request", uuid.uuid4().hex, accepted(request)[1], **{
+                "openinference.span.kind": "AGENT", "nimbus.state": "overloaded", "nimbus.reason": "no_free_slot",
+                "nimbus.queue_wait_ms": round((time.perf_counter() - t) * 1000, 1)})
+            telemetry.fail(span, "overloaded")
+            span.end()
             raise HTTPException(503, detail={"code": "overloaded", "message": "too many concurrent requests"},
                                 headers={"Retry-After": "2"})
+        return (time.perf_counter() - t) * 1000
 
-    async def begin(caller: Caller, body: ChatIn, key: str | None):
+    async def begin(request: Request, caller: Caller, body: ChatIn, key: str | None, wait_ms: float):
         """Checks that must fail as plain HTTP errors, before any byte of a stream is sent."""
         try:
-            return await start_turn(agent_deps(caller), caller.identity, body.conversation_id, body.message, key)
+            return await start_turn(agent_deps(caller), caller.identity, body.conversation_id, body.message, key,
+                                    accepted=accepted(request), queue_wait_ms=wait_ms)
         except ConversationNotFound:
             raise HTTPException(404, detail="conversation not found") from None
         except ConversationBusy:
@@ -201,12 +242,12 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
                                              "message": "Idempotency-Key already used for a different message"}) from None
 
     @app.post("/v1/chat")
-    async def chat(body: ChatIn, response: Response, caller: Annotated[Caller, Depends(current_caller)],
-                   idempotency_key: ChatKey = None) -> dict:
+    async def chat(request: Request, body: ChatIn, response: Response,
+                   caller: Annotated[Caller, Depends(current_caller)], idempotency_key: ChatKey = None) -> dict:
         """One user turn as a single JSON answer (same core as /v1/chat/stream)."""
-        await take_slot()
+        wait_ms = await take_slot(request)
         try:
-            turn = await begin(caller, body, idempotency_key)
+            turn = await begin(request, caller, body, idempotency_key, wait_ms)
             result = turn if isinstance(turn, TurnResult) else await execute_turn(turn)
         finally:
             app.state.slots.release()
@@ -217,13 +258,13 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
         return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
     @app.post("/v1/chat/stream")
-    async def chat_stream(body: ChatIn, caller: Annotated[Caller, Depends(current_caller)],
+    async def chat_stream(request: Request, body: ChatIn, caller: Annotated[Caller, Depends(current_caller)],
                           idempotency_key: ChatKey = None) -> StreamingResponse:
         """SSE: service events (request, status, tool, proposal, retract) and answer text (delta) are
         different event types; `done` is always last. Closing the connection cancels the agent."""
-        await take_slot()
+        wait_ms = await take_slot(request)
         try:
-            turn = await begin(caller, body, idempotency_key)
+            turn = await begin(request, caller, body, idempotency_key, wait_ms)
         except BaseException:
             app.state.slots.release()
             raise

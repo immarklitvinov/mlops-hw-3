@@ -127,6 +127,29 @@ class VectorUnavailable(Exception):
 
 def search(engine: Engine, embedder: Embedder | None, cfg: RetrievalConfig, identity: Identity, query: str,
            top_k: int | None = None, mode: Mode | None = None, vector_down: bool = False) -> SearchResult:
+    """search() inside a RETRIEVER span: query, filters, evidence and the documents returned."""
+    from app import telemetry  # local import: retrieval scripts work without the app package state
+    with telemetry.tracer().start_as_current_span("retrieval.search") as sp:
+        result = _search(engine, embedder, cfg, identity, query, top_k, mode, vector_down)
+        telemetry.set_attrs(sp, {
+            "openinference.span.kind": "RETRIEVER", "input.value": query, "nimbus.retrieval.mode": result.mode,
+            "nimbus.retrieval.evidence": result.evidence, "nimbus.retrieval.best_similarity": result.best_similarity,
+            "nimbus.retrieval.index_version": result.index_version,
+            "nimbus.retrieval.corpus_version": result.corpus_version, "nimbus.retrieval.filters": result.filters,
+            "nimbus.retrieval.latency_ms": result.latency_ms})
+        for i, h in enumerate(result.hits):
+            telemetry.set_attrs(sp, {
+                f"retrieval.documents.{i}.document.id": f"{h.document_id} v{h.version}",
+                f"retrieval.documents.{i}.document.score": h.rrf_score,
+                f"retrieval.documents.{i}.document.content": h.text[:1000],
+                f"retrieval.documents.{i}.document.metadata": {"chunk_id": h.chunk_id, "trust": h.trust,
+                                                               "similarity": h.similarity, "vector_rank": h.vector_rank,
+                                                               "fts_rank": h.fts_rank}})
+        return result
+
+
+def _search(engine: Engine, embedder: Embedder | None, cfg: RetrievalConfig, identity: Identity, query: str,
+            top_k: int | None = None, mode: Mode | None = None, vector_down: bool = False) -> SearchResult:
     """Hybrid/vector search. If the vector part fails (model, index or injected fault), fall back to
     the lexical branch alone and mark evidence `degraded`; if that fails too, the error propagates."""
     started = time.perf_counter()

@@ -108,6 +108,8 @@ services:
       TEST_APP_DATABASE_URL: postgresql+psycopg://test_app_user:${TEST_APP_DB_PASSWORD}@postgres:5432/nimbus_test
       TEST_DOMAIN_DATABASE_URL: postgresql+psycopg://test_domain_user:${TEST_DOMAIN_DB_PASSWORD}@postgres:5432/nimbus_test
       OPENROUTER_API_KEY: ""
+      PHOENIX_BASE_URL: ""   # tests keep spans in Postgres only
+      TRACE_EXPORT_SYNC: "true"
     volumes:
       - ./models:/opt/models:ro
     depends_on:

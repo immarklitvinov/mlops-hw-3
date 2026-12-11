@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from app import telemetry
+
 
 class DomainError(Exception):
     """The domain service answered with an error status (4xx/5xx)."""
@@ -32,6 +34,25 @@ class DomainClient:
     read_retries: int = 1  # GETs are safe to repeat; writes are never repeated here
 
     async def _once(self, method: str, path: str, params: dict | None, json: dict | None, headers: dict) -> dict | list:
+        with telemetry.tracer().start_as_current_span(f"domain {method}", record_exception=False,
+                                                      set_status_on_exception=False) as sp:
+            telemetry.set_attrs(sp, {"openinference.span.kind": "CHAIN", "http.request.method": method,
+                                     "url.path": path, "nimbus.domain.params": params,
+                                     "nimbus.domain.idempotency_key": headers.get("Idempotency-Key")})
+            try:
+                out = await self._once_raw(method, path, params, json, headers)
+                sp.set_attribute("http.response.status_code", 200)
+                return out
+            except DomainError as exc:
+                sp.set_attribute("http.response.status_code", exc.status)
+                telemetry.fail(sp, f"{exc.status}: {exc.detail}")
+                raise
+            except DomainUnavailable as exc:
+                telemetry.fail(sp, f"no answer: {exc}")
+                raise
+
+    async def _once_raw(self, method: str, path: str, params: dict | None, json: dict | None,
+                        headers: dict) -> dict | list:
         try:
             async with httpx.AsyncClient(base_url=self.base_url, transport=self.transport,
                                          timeout=self.timeout_s) as client:

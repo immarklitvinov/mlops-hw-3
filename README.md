@@ -4,7 +4,7 @@ LLM support agent for the fictional NimbusDesk service: RAG over versioned docum
 tools over a separate HTTP service, long-term memory, streaming, tracing, evaluation.
 Assignment: [`mlops-hw-3-base`](https://github.com/KissOfTheVoid/mlops-hw-3-base) (`ASSIGNMENT.md`).
 
-Status: tasks **1–5** (launch, RAG, agent and tools, memory, streaming/failures/budgets) are implemented. Tasks 6–8 are in progress.
+Status: tasks **1–6** (launch, RAG, agent and tools, memory, streaming/failures/budgets, tracing and measurements) are implemented. Tasks 7–8 are in progress.
 
 ## Quick start (clean clone)
 
@@ -38,6 +38,9 @@ make test           # automatic checks, no paid LLM calls
 | `make chat [WHO=alice]` | Interactive chat with the agent, **real model**. `/confirm` creates the last proposed ticket; `/remember KEY VALUE`, `/forget KEY`, `/memories`; `/new`, `/trace`, `/help` |
 | `make memory-reindex [SYNC=1]` | Rebuild the memory vector index from `app.memories` (removed facts stay removed); `SYNC=1` only fixes lag |
 | `make fault NAME=… [COUNT=n]`, `make faults`, `make fault-reset` | Controlled fault injection (needs `FAULTS_ENABLED=true` in `.env`); see "Failures" |
+| `make trace ID=<request_id> [SAVE=1]` | One request as a span tree (offsets, durations, key attributes); `SAVE=1` writes `reports/traces/<id>.json` |
+| `make metrics [SINCE=<min>] [JSON=1] [OUT=reports/metrics/x.json]` | Measurements over finished requests (see "Measurements") |
+| `make traces-demo` | **Real model** (about 1 cent; needs `FAULTS_ENABLED=true`): 4 reference traces (normal, several tools, recovery, cancellation) exported to `reports/traces/` |
 | `make case CASE=dev-08` | One scenario on the live stack, **real model**: tools vs `required_tools`, sources vs `expected_sources`, facts/effects to check by eye. Does not reset state (task 7 does) |
 | `make eval CONFIG=baseline` | Not implemented yet (task 7), exits with code 2 |
 | `make load CONFIG=baseline CONCURRENCY=4` | Not implemented yet (task 7), exits with code 2 |
@@ -290,6 +293,66 @@ SDK retries are disabled (`max_retries=0` in the client) so that every retry is 
 The cost cap is checked on the running estimate *between* steps, so the last step can exceed it:
 it is not a hard money limit. The hard limit is the spending limit of the OpenRouter key.
 
+## Tracing and measurements (task 6)
+
+**Viewer: Arize Phoenix** (`http://127.0.0.1:6006`, project `nimbusdesk`), fed over OpenTelemetry
+(OTLP/HTTP). Spans use OpenInference attribute names, so Phoenix shows LLM / TOOL / RETRIEVER spans,
+messages and token counts natively. The same spans are also written to `app.trace_spans` (Postgres):
+a durable copy for `make trace`, `make metrics` and the report exports, which keeps working when
+Phoenix is down. Both exporters run in a background thread; a failing exporter never fails a request.
+
+**One id for everything: trace id = request id.** The `request_id` the client gets (`X-Request-ID`
+header, SSE `request` event, `/trace` in chat) is the OpenTelemetry trace id, and the key of
+`app.agent_requests`, `app.tool_calls`, `app.retrieval_events`, `app.messages`.
+
+```
+agent.request (AGENT)                 accepted HTTP request -> final state; question, answer, state, TTFT, timings, totals
+├─ request.register                   idempotency / busy checks, row in app.agent_requests
+├─ history.load                       dialogue history (and voiding old proposals)
+├─ memory.recall (RETRIEVER)          long-term memory facts used, index lag
+├─ context.build                      what fit into the input budget
+├─ llm.call (LLM)  × every attempt    model, prompt version, params, tokens, timings, status, retry decision, cost
+├─ tool.<name> (TOOL)                 arguments, result, status / error code, latency
+│  ├─ retrieval.search (RETRIEVER)    query, filters, evidence, documents with scores
+│  └─ domain GET|POST                 path, HTTP status (never the Authorization header)
+├─ result.commit                      writing state, answer and history
+└─ answer.stream                      first answer fragment sent -> `done` (or disconnect): deltas, retracts
+```
+
+**LLM span:** requested and returned model, `prompt_version`, generation parameters (temperature,
+max_tokens, stream, timeout), input/output/total tokens, latency, time to first text and to first
+chunk, status (`ok` / `error` / `cancelled`), `attempt` and `is_retry`, the error kind and the
+decision taken (`retry_in_0.52s`, `give_up:deadline`, `give_up:not_retryable`, …), OpenRouter
+`generation_id`, cost: `cost.source = provider_reported` (OpenRouter `usage.cost`) or
+`local_estimate` with `cost.unavailable_reason`, plus price, currency and price source.
+
+**What the trace stores about the context, and what it never stores.** A readable snapshot of what
+the model saw (memory facts, history, tool results, the question) so a wrong answer can be
+understood; the system prompt is referenced by version (`prompts/system_<v>.md`, in git). Every text
+attribute passes `app/redact.py`: access tokens, `Bearer …`, API keys, JWTs, e-mails, phone and card
+numbers, plus the exact values of known secrets (OpenRouter key, user tokens, DB passwords), are
+masked. Business ids (T101, NOTE-731, 429, dates) stay readable. Users appear as a pseudonym
+`u_<sha256[:12]>`. Each message is capped at 4000 chars. Tests check the token, key, e-mail and phone
+of a request never reach `app.trace_spans`.
+
+### Measurements
+
+`make metrics` (from `app.agent_requests` + `app.trace_spans`); `make metrics OUT=reports/metrics/<name>.json` saves it.
+
+| Metric | Boundaries | Errors and cancellations |
+|---|---|---|
+| **TTFT to user** | HTTP request accepted (ASGI middleware, before auth and slot wait) → first non-empty **answer** fragment handed to the SSE stream. Service events (`request`, `status`, `tool`) never count | streamed requests only. No model text shown (failed before text, cancelled early, limit before text) → `ttft_ms = null`, excluded from percentiles and counted in `excluded_no_model_text`. The error/limit note is answer text but not a model token: it does not set TTFT. A fragment later retracted still counts (the user saw it) |
+| **LLM first text / first chunk** (per call) | call sent → first text fragment / first stream chunk of any kind (tool-call fragments too). Provider + network as seen by the app; the provider's own queueing is not separable | failed and cancelled calls keep the value if a fragment arrived |
+| **Duration** | accepted → result computed; `result.commit` and the `done` event are timed separately | all final states; `duration_completed` for successes |
+| **Breakdown** (`timings_ms`) | `llm` = wall time of all LLM calls (provider-observable latency, incl. failed attempts), `llm_retry_wait` = our backoff pauses, `tools` (of which `retrieval`), `queue_wait`, `history`, `memory`, `context`, **`own` = duration − llm − retry wait − tools − queue wait** (our overhead) | — |
+| **Shares** | `completed`, `limit_reached` (+ reasons), `failed` (+ reasons), `cancelled` over finished requests; requests with ≥1 LLM retry; total retries. Not started: `overloaded` (503), rejected (404/409/422) and idempotent replays, from root spans | — |
+| **Per request** | LLM calls, prompt / completion / total tokens (failed attempts count as calls with 0 tokens: the provider returns no usage) | — |
+| **Cost** | USD. OpenRouter `usage.cost` when reported, else tokens × configured price (`price_source` in config: `openrouter.ai/anthropic/claude-haiku-5.5, checked 2026-12-11`, 0.10 / 0.50 USD per 1M in/out), marked `local_estimate`. **Cost of a successful scenario** = sum over a conversation (all attempts and retries) whose last request completed | an aborted or failed call has no usage: its cost is unknown (tokens generated before the abort may still be billed) and the trace says so |
+
+Limits of these numbers: one process, local Docker; Phoenix receives spans in batches (~5 s), so a
+crash can lose the last batch (the request rows survive); with the scripted test model all costs are
+estimates by construction.
+
 ## Configuration and secrets
 
 - `config/<name>.yaml` — versioned agent settings (model, generation, timeouts, budgets,
@@ -310,7 +373,7 @@ src/common/        settings, config schema, DB helpers
 src/domain/        NimbusDesk HTTP service
 src/app/           agent application: agent loop, tools, llm, proposals, memory, domain_client; rag/: chunker, embedder, indexer, search, context
 prompts/           versioned system prompts (system_v1.md), selected by config prompts.system_version
-scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, memory_reindex, fault, demo_p1.sh
+scripts/           make_env, fetch_model, seed, health, search, retrieval_eval, chat, run_case, memory_reindex, fault, metrics, trace, trace_demo, demo_p1.sh
 tests/             pytest (unit + DB tests on nimbus_test)
 data/ tools/ reports/   supplied by the assignment, unchanged
 docs/superpowers/  design specs and implementation plans

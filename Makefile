@@ -9,7 +9,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults eval load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval load down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -61,6 +61,18 @@ fault-reset: ## Disarm all injected faults
 
 faults: ## Show armed faults
 	@python3 scripts/fault.py show
+
+metrics: ## Measurements over finished requests: [SINCE=<minutes>] [JSON=1] [OUT=reports/metrics/x.json]
+	@$(COMPOSE) exec -T app python -m scripts.metrics $(if $(SINCE),--since-minutes $(SINCE)) $(if $(or $(JSON),$(OUT)),--json) $(if $(OUT),> $(OUT))
+	@$(if $(OUT),echo "saved $(OUT)")
+
+trace: ## One request as a span tree: make trace ID=<request_id> [SAVE=1 -> reports/traces/<id>.json]
+	@test -n "$(ID)" || { echo "usage: make trace ID=<request_id> (X-Request-ID / request event / /trace in chat)"; exit 2; }
+	@$(COMPOSE) exec -T app python -m scripts.trace $(ID)
+	@$(if $(SAVE),mkdir -p reports/traces && $(COMPOSE) exec -T app python -m scripts.trace --json $(ID) > reports/traces/$(ID).json && echo "saved reports/traces/$(ID).json")
+
+traces-demo: _require_env ## REAL model (about 1 cent): 4 reference traces for the report -> reports/traces/
+	@COMPOSE="$(COMPOSE)" python3 scripts/trace_demo.py
 
 chat: _require_env ## Talk to the agent, REAL model (costs money): make chat [WHO=alice]; /help for commands
 	@python3 scripts/chat.py --user $(or $(WHO),alice)

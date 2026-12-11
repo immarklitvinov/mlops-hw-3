@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     prompts_dir: Path = Path("prompts")
 
     domain_base_url: str = "http://domain:8001"
-    phoenix_base_url: str = "http://phoenix:6006"
+    phoenix_base_url: str = "http://phoenix:6006"  # empty: no export to Phoenix (spans still go to Postgres)
+    trace_export_sync: bool = False  # tests: write spans on span end instead of in a background batch
     faults_enabled: bool = False
     git_sha: str = "unknown"
 

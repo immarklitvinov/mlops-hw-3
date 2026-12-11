@@ -40,6 +40,8 @@ class LLMReply:
     model: str
     latency_ms: float
     cost_usd_reported: float | None = None  # OpenRouter's own figure, when it sends one
+    first_chunk_ms: float | None = None  # provider stream: first chunk of any kind (text or tool call)
+    generation_id: str | None = None     # OpenRouter generation id: look the call up on their side
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,8 @@ class OpenRouterLLM:
         calls: dict[int, dict] = {}
         usage = None
         model = self.cfg.model
+        first_chunk_ms = None
+        generation_id = None
         try:
             stream = await self.client.chat.completions.create(
                 model=self.cfg.model, messages=messages, tools=tools or openai.omit,
@@ -113,6 +117,9 @@ class OpenRouterLLM:
             )
             try:
                 async for chunk in stream:
+                    if first_chunk_ms is None:
+                        first_chunk_ms = (time.perf_counter() - started) * 1000
+                    generation_id = generation_id or chunk.id
                     model = chunk.model or model
                     if chunk.usage:
                         usage = chunk.usage
@@ -146,6 +153,7 @@ class OpenRouterLLM:
             completion_tokens=usage.completion_tokens if usage else 0,
             model=model, latency_ms=(time.perf_counter() - started) * 1000,
             cost_usd_reported=float(cost) if cost is not None else None,
+            first_chunk_ms=first_chunk_ms, generation_id=generation_id,
         )
 
 
