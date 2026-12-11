@@ -1,0 +1,20 @@
+# Versioned agent configuration. No secrets here: they live in .env.
+# Numbers are starting values, not tuned (tuning happens in tasks 2-7).
+config_version: baseline-0.1.0
+llm:
+  provider: openrouter
+  model: anthropic/claude-haiku-5.5
+  temperature: 0.0
+  max_output_tokens: 800
+  timeout_s: 30
+  max_retries: 2
+prompts:
+  system_version: v1          # prompts appear in task 3
+retrieval:                    # parameters appear in task 2
+  top_k: 5
+budgets:                      # enforced from tasks 3/5
+  max_agent_steps: 6
+  max_llm_calls: 6
+  max_tool_calls: 8
+  request_deadline_s: 60
+  max_concurrency: 4
