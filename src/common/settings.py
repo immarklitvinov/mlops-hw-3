@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     config: str = "baseline"
     config_dir: Path = Path("config")
     data_dir: Path = Path("data")
+    models_dir: Path = Path("/opt/models")
 
     domain_base_url: str = "http://domain:8001"
     phoenix_base_url: str = "http://phoenix:6006"

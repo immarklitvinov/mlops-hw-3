@@ -13,10 +13,14 @@ WORKDIR /srv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --group dev
 
+# Embedding model is not baked in: `make model` downloads it once into ./models,
+# docker-compose mounts it read-only at /opt/models.
+ENV MODELS_DIR=/opt/models
+
 COPY . .
 
 ARG GIT_SHA=unknown
 ENV GIT_SHA=$GIT_SHA
 
-RUN useradd --uid 10001 --no-create-home nimbus
+RUN useradd --uid 10001 --create-home nimbus
 USER nimbus

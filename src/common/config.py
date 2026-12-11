@@ -24,8 +24,32 @@ class PromptsConfig(_Strict):
     system_version: str
 
 
+class EmbeddingsConfig(_Strict):
+    provider: Literal["local"]
+    model: str
+    revision: str
+    dim: int = Field(gt=0)
+    max_tokens: int = Field(gt=0)
+
+
+class ChunkingConfig(_Strict):
+    max_chars: int = Field(gt=0)
+    overlap_chars: int = Field(ge=0)
+
+
 class RetrievalConfig(_Strict):
+    mode: Literal["vector", "hybrid"]
     top_k: int = Field(gt=0)
+    candidates_per_branch: int = Field(gt=0)
+    rrf_k: int = Field(gt=0)
+    weak_evidence_similarity: float = Field(ge=-1, le=1)
+    embeddings: EmbeddingsConfig
+    chunking: ChunkingConfig
+
+
+class ContextConfig(_Strict):
+    max_input_tokens: int = Field(gt=0)
+    chars_per_token: float = Field(gt=0)
 
 
 class BudgetsConfig(_Strict):
@@ -41,6 +65,7 @@ class AgentConfig(_Strict):
     llm: LLMConfig
     prompts: PromptsConfig
     retrieval: RetrievalConfig
+    context: ContextConfig
     budgets: BudgetsConfig
 
 

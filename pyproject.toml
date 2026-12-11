@@ -13,6 +13,10 @@ dependencies = [
     "pydantic-settings==2.16.3",
     "pyyaml==6.0.4",
     "httpx==0.29.0",
+    "onnxruntime==1.32.0",
+    "tokenizers==0.23.3",
+    "numpy==2.5.5",
+    "huggingface-hub==2.5.0",
 ]
 
 [dependency-groups]

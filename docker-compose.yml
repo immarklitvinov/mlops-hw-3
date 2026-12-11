@@ -71,6 +71,8 @@ services:
       CONFIG: ${CONFIG:-baseline}
       DOMAIN_BASE_URL: http://domain:8001
       PHOENIX_BASE_URL: http://phoenix:6006
+    volumes:
+      - ./models:/opt/models:ro   # embedding model, downloaded once by `make model`
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -105,6 +107,8 @@ services:
       TEST_APP_DATABASE_URL: postgresql+psycopg://test_app_user:${TEST_APP_DB_PASSWORD}@postgres:5432/nimbus_test
       TEST_DOMAIN_DATABASE_URL: postgresql+psycopg://test_domain_user:${TEST_DOMAIN_DB_PASSWORD}@postgres:5432/nimbus_test
       OPENROUTER_API_KEY: ""
+    volumes:
+      - ./models:/opt/models:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,6 +1,6 @@
 # Versioned agent configuration. No secrets here: they live in .env.
-# Numbers are starting values, not tuned (tuning happens in tasks 2-7).
-config_version: baseline-0.1.0
+# Numbers are starting values; retrieval ones were checked with `make retrieval-eval`.
+config_version: baseline-0.2.0
 llm:
   provider: openrouter
   model: anthropic/claude-haiku-5.5
@@ -10,8 +10,24 @@ llm:
   max_retries: 2
 prompts:
   system_version: v1          # prompts appear in task 3
-retrieval:                    # parameters appear in task 2
+retrieval:
+  mode: hybrid                # vector | hybrid (vector + Postgres full-text, fused with RRF)
   top_k: 5
+  candidates_per_branch: 20   # how many each branch returns before fusion
+  rrf_k: 60                   # RRF constant: score = sum 1 / (rrf_k + rank)
+  weak_evidence_similarity: 0.82   # below -> evidence "weak" (only "nothing similar"; answerability is checked by the agent, task 3)
+  embeddings:
+    provider: local
+    model: intfloat/multilingual-e5-small
+    revision: 614241f622f53c4eeff9890bdc4f31cfecc418b3
+    dim: 384
+    max_tokens: 512
+  chunking:
+    max_chars: 800
+    overlap_chars: 120
+context:
+  max_input_tokens: 6000      # budget for everything sent to the LLM in one call
+  chars_per_token: 3.0        # local estimate (no public tokenizer for the model); conservative for Russian
 budgets:                      # enforced from tasks 3/5
   max_agent_steps: 6
   max_llm_calls: 6

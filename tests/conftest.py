@@ -77,7 +77,8 @@ def domain_engine(domain_db_url):
 @pytest.fixture
 def clean_app(app_engine):
     with app_engine.begin() as c:
-        c.execute(text("TRUNCATE app.messages, app.conversations, app.documents CASCADE"))
+        c.execute(text("TRUNCATE app.retrieval_events, app.index_runs, app.chunks, app.messages, "
+                       "app.conversations, app.documents CASCADE"))
     return app_engine
 
 

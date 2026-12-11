@@ -1,17 +1,11 @@
 """Request/response models of the NimbusDesk domain service."""
-from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from common.identity import Identity
 
-@dataclass(frozen=True)
-class Identity:
-    """Who is calling. Built only from the bearer token, never from request data."""
-
-    user_id: str
-    tenant_id: str
-    role: Literal["user", "operator"]
+__all__ = ["Identity", "AccountOut", "StatusOut", "TicketIn", "TicketOut"]
 
 
 class AccountOut(BaseModel):

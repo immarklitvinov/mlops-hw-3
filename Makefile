@@ -9,7 +9,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env up health seed test eval load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval eval load down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -17,10 +17,19 @@ help: ## Show available commands
 env: ## Create .env with random secrets (never overwrites an existing one)
 	@python3 scripts/make_env.py
 
+MODEL_DIR := models/multilingual-e5-small
+
+model: ## Download the embedding model once into ./models (pinned revision, ~490 MB; skipped if present)
+	@if command -v uv >/dev/null; then uv run --no-project --with huggingface-hub==2.5.0 python scripts/fetch_model.py $(MODEL_DIR); \
+	else python3 -m pip install --quiet --user huggingface-hub==2.5.0 && python3 scripts/fetch_model.py $(MODEL_DIR); fi
+
+_require_model:
+	@test -f $(MODEL_DIR)/REVISION || { echo "Embedding model missing. Run: make model"; exit 1; }
+
 _require_env:
 	@test -f .env || { echo "No .env found. Run: make env (then put OPENROUTER_API_KEY into .env)"; exit 1; }
 
-up: _require_env ## Build and start everything; existing data is kept
+up: _require_env _require_model ## Build and start everything; existing data is kept
 	$(COMPOSE) up -d --build --wait
 
 health: _require_env ## Check app and required dependencies; LLM shown separately (STRICT_LLM=1 makes it required)
@@ -30,8 +39,15 @@ seed: _require_env ## Load supplied data; idempotent, keeps tickets created late
 	$(COMPOSE) run --rm --no-deps domain python -m scripts.seed domain
 	$(COMPOSE) run --rm --no-deps app python -m scripts.seed app
 
-test: _require_env ## Automatic checks without paid LLM calls (uses database nimbus_test)
+test: _require_env _require_model ## Automatic checks without paid LLM calls (uses database nimbus_test)
 	$(COMPOSE) --profile test run --rm --build tester
+
+search: ## Try retrieval: make search Q="вопрос" WHO=alice [MODE=vector|hybrid] [K=5]
+	@$(COMPOSE) exec -T app python -m scripts.search --user $(or $(WHO),alice) \
+	  $(if $(MODE),--mode $(MODE)) $(if $(K),--k $(K)) "$(Q)"
+
+retrieval-eval: ## Retrieval hit@k on labelled scenarios, both modes, no LLM: [SPLIT=dev|eval] [K=5]
+	@$(COMPOSE) exec -T app python -m scripts.retrieval_eval --split $(or $(SPLIT),dev) $(if $(K),--k $(K))
 
 eval: ## Quality evaluation with the real model (task 7)
 	@echo "make eval CONFIG=$(CONFIG): not implemented yet (task 7)"; exit 2

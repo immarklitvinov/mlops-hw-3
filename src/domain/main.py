@@ -29,6 +29,11 @@ def create_app(settings: Settings, engine: Engine) -> FastAPI:
             return {"status": "fail", "db": type(exc).__name__}
         return {"status": "ok", "db": "ok"}
 
+    @app.get("/v1/me")
+    def whoami(me: Me) -> dict:
+        """Identity behind the token. The app uses it to filter documents by tenant and role."""
+        return {"user_id": me.user_id, "tenant_id": me.tenant_id, "role": me.role}
+
     @app.get("/v1/account", response_model=AccountOut)
     def account(me: Me) -> dict:
         with engine.connect() as c:

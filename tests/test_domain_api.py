@@ -123,3 +123,13 @@ def test_idempotent_concurrent_same_key(client, clean_domain):
     assert sorted(r.status_code for r in results) == [200] * 7 + [201]
     assert len({r.json()["ticket_id"] for r in results}) == 1
     assert ticket_count(clean_domain) == 4
+
+
+@pytest.mark.parametrize("user,expected", [
+    ("alice", {"user_id": "alice", "tenant_id": "aurora", "role": "user"}),
+    ("olga", {"user_id": "olga", "tenant_id": "aurora", "role": "operator"}),
+    ("boris", {"user_id": "boris", "tenant_id": "borealis", "role": "user"}),
+])
+def test_me_returns_identity_from_token(client, user, expected):
+    r = client.get("/v1/me", params={"tenant_id": "x", "role": "operator"}, headers=h(user))
+    assert r.json() == expected
