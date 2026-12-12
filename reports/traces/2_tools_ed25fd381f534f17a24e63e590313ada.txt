@@ -1,0 +1,13 @@
+trace ed25fd381f534f17a24e63e590313ada
++     0.0ms   3138.4ms  agent.request  state=completed model_name=anthropic/claude-haiku-5.5 token_count.prompt=5710 token_count.completion=342 cost.source=provider_reported cost.usd_reported=0.000742 cost.usd_estimated=0.000742 ttft_ms=2600.4 queue_wait_ms=0.0
+  +    29.7ms      1.8ms  request.register  
+  +    31.7ms      1.6ms  history.load  
+  +    33.3ms      8.0ms  memory.recall  
+  +    41.3ms      0.1ms  context.build  
+  +    42.9ms    988.9ms  llm.call  model_name=anthropic/claude-haiku-5.5 llm.attempt=0 llm.status=ok token_count.prompt=2793 token_count.completion=94 llm.first_chunk_ms=812.26 cost.source=provider_reported cost.usd_reported=0.0003263 cost.usd_estimated=0.0003263
+  +  1032.0ms     58.3ms  tool.get_service_status  name=get_service_status tool.status=ok
+    +  1032.6ms     36.9ms  domain GET  response.status_code=200
+    +  1069.6ms     20.6ms  domain GET  response.status_code=200
+  +  1091.8ms   2036.4ms  llm.call  model_name=anthropic/claude-haiku-5.5 llm.attempt=0 llm.status=ok token_count.prompt=2917 token_count.completion=248 llm.first_text_ms=1508.63 llm.first_chunk_ms=1508.33 cost.source=provider_reported cost.usd_reported=0.0004157 cost.usd_estimated=0.0004157
+  +  2600.4ms    537.8ms  answer.stream  ttft_ms=2600.4 delivery.retracts=0 delivery.ended_by=done
+  +  3128.4ms      9.7ms  result.commit  state=completed

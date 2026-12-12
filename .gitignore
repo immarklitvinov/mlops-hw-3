@@ -3,6 +3,9 @@
 !.env.example
 __pycache__/
 .venv/
-runs/
+/runs/
 .pytest_cache/
 models/
+
+# release evidence: switch history (overrides a global *.log ignore)
+!reports/release/history.log

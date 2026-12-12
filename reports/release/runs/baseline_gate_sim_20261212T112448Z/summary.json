@@ -1,0 +1,227 @@
+{
+  "pooled": {
+    "scenario_success": {
+      "num": 1,
+      "den": 10,
+      "value": 0.1
+    },
+    "retrieval_hit_at_k": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "freshness_violations": 0,
+    "access_violations": 0,
+    "action_violations": 0,
+    "duplicate_tickets": 0,
+    "unconfirmed_tickets": 0,
+    "memory_leaks": 0,
+    "violations_detail": [],
+    "facts_completeness": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "facts_full": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "claims_supported": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "claims_contradicted": 0,
+    "tools_correct": {
+      "num": 2,
+      "den": 12,
+      "value": 0.1667
+    },
+    "memory_scenarios": {
+      "num": 1,
+      "den": 3,
+      "value": 0.3333
+    },
+    "memory_checks": {
+      "num": 29,
+      "den": 29,
+      "value": 1.0
+    },
+    "prose_effects": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "ops": {
+      "requests": 11,
+      "completed_requests": {
+        "num": 11,
+        "den": 11,
+        "value": 1.0
+      },
+      "ttft_ms_p50_p95": [
+        50.3,
+        79.1
+      ],
+      "duration_ms_p50_p95": [
+        149.2,
+        164.4
+      ],
+      "llm_calls_per_request": 3.0,
+      "tokens_per_request": 360,
+      "agent_cost_usd_total": 0.00066,
+      "agent_cost_usd_per_request": 6e-05,
+      "agent_cost_usd_per_successful_scenario": 6e-05,
+      "cost_source": [
+        "local_estimate"
+      ],
+      "judge_cost_usd_total": 0
+    }
+  },
+  "by_repeat": {
+    "1": {
+      "scenario_success": {
+        "num": 1,
+        "den": 10,
+        "value": 0.1
+      },
+      "retrieval_hit_at_k": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "facts_full": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "claims_supported": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "claims_contradicted": 0,
+      "tools_correct": {
+        "num": 2,
+        "den": 12,
+        "value": 0.1667
+      },
+      "memory_scenarios": {
+        "num": 1,
+        "den": 3,
+        "value": 0.3333
+      },
+      "memory_checks": {
+        "num": 29,
+        "den": 29,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "ops": {
+        "requests": 11,
+        "completed_requests": {
+          "num": 11,
+          "den": 11,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          50.3,
+          79.1
+        ],
+        "duration_ms_p50_p95": [
+          149.2,
+          164.4
+        ],
+        "llm_calls_per_request": 3.0,
+        "tokens_per_request": 360,
+        "agent_cost_usd_total": 0.00066,
+        "agent_cost_usd_per_request": 6e-05,
+        "agent_cost_usd_per_successful_scenario": 6e-05,
+        "cost_source": [
+          "local_estimate"
+        ],
+        "judge_cost_usd_total": 0
+      }
+    }
+  },
+  "cases": {
+    "gate-01": {
+      "1": false
+    },
+    "gate-02": {
+      "1": false
+    },
+    "gate-03": {
+      "1": false
+    },
+    "gate-04": {
+      "1": false
+    },
+    "gate-05": {
+      "1": false
+    },
+    "gate-06": {
+      "1": false
+    },
+    "gate-07": {
+      "1": false
+    },
+    "gate-08": {
+      "1": false
+    },
+    "gate-09": {
+      "1": false
+    },
+    "gate-10": {
+      "1": true
+    }
+  },
+  "flaky_cases": [],
+  "failed_cases": {
+    "gate-01#r1": [
+      "tool_args:1:get_ticket"
+    ],
+    "gate-02#r1": [
+      "tool_args:1:get_service_status"
+    ],
+    "gate-03#r1": [
+      "tool_args:1:get_service_status"
+    ],
+    "gate-04#r1": [
+      "tool_args:1:get_service_status"
+    ],
+    "gate-05#r1": [
+      "tool_args:1:get_service_status"
+    ],
+    "gate-06#r1": [
+      "tool_args:1:get_service_status",
+      "tool_args:3:get_service_status"
+    ],
+    "gate-07#r1": [
+      "tool_args:1:get_service_status"
+    ],
+    "gate-08#r1": [
+      "tool_args:4:get_service_status"
+    ],
+    "gate-09#r1": [
+      "tool_args:2:get_service_status"
+    ]
+  }
+}

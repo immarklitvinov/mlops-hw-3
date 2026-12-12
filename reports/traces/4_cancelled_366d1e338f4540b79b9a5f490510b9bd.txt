@@ -1,0 +1,14 @@
+trace 366d1e338f4540b79b9a5f490510b9bd
++     0.0ms   3721.8ms  agent.request  state=cancelled reason=client_disconnected model_name=anthropic/claude-haiku-5.5 token_count.prompt=2792 token_count.completion=289 cost.source=provider_reported cost.usd_reported=0.0004237 cost.usd_estimated=0.0004237 ttft_ms=3705.6 queue_wait_ms=0.0
+  +    27.3ms      1.9ms  request.register  
+  +    29.4ms      1.7ms  history.load  
+  +    31.2ms     10.5ms  memory.recall  
+  +    41.8ms      0.1ms  context.build  
+  +    43.3ms   1897.3ms  llm.call  model_name=anthropic/claude-haiku-5.5 llm.attempt=0 llm.status=ok token_count.prompt=2792 token_count.completion=289 llm.first_chunk_ms=1648.08 cost.source=provider_reported cost.usd_reported=0.0004237 cost.usd_estimated=0.0004237
+  +  1940.9ms     22.6ms  tool.search_knowledge  name=search_knowledge tool.status=ok
+    +  1941.9ms     19.1ms  retrieval.search  retrieval.evidence=ok
+  +  1964.7ms     24.1ms  tool.get_account  name=get_account tool.status=ok
+    +  1964.9ms     23.9ms  domain GET  response.status_code=200
+  +  1990.0ms   1720.5ms  llm.call  model_name=anthropic/claude-haiku-5.5 llm.attempt=0 llm.status=cancelled llm.first_text_ms=1715.64
+  +  3705.6ms     15.7ms  answer.stream  ttft_ms=3705.6 delivery.retracts=1 delivery.ended_by=client_disconnected
+  +  3711.9ms      9.3ms  result.commit  state=cancelled

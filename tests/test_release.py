@@ -270,3 +270,70 @@ def test_candidate_config_differs_from_baseline_only_by_the_declared_change():
     b.pop("config_version"), c.pop("config_version")
     assert c["context"].pop("caller_context") is True and b["context"].pop("caller_context") is False
     assert b == c
+
+
+# --- measurement fixes found on the final runs -----------------------------------------------------
+
+from types import SimpleNamespace  # noqa: E402
+
+from evaluation.checks import effect_check  # noqa: E402
+from evaluation.judge import Judge, fact_verdict, missing, step_verdict  # noqa: E402
+
+REC3 = {"steps": [{"n": 1, "operation": "remember"}, {"n": 2, "operation": "restart_application"},
+                  {"n": 3, "operation": "message"}]}
+CASE3 = {"steps": [{}, {}, {"required_facts": ["по-английски"]}]}
+
+
+def test_judge_block_found_when_the_judge_renumbers_message_steps():
+    v = {"steps": [{"n": 1, "facts": [{"fact": "по-английски", "score": 2}]}], "effects": []}
+    assert step_verdict(v, REC3["steps"][2], REC3)["facts"][0]["score"] == 2
+    assert missing(CASE3, REC3, [], v) == []
+    assert fact_verdict([{"fact": "b", "score": 1}, {"fact": "a", "score": 2}], 0, "a")["score"] == 2  # by text
+    assert missing(CASE3, REC3, [{"id": "forbidden:0"}], {"steps": [], "effects": []}) == [
+        "нет блока для шага n=3", "нет вердикта для эффекта forbidden:0"]
+
+
+def test_incomplete_judge_answer_is_asked_again_and_usage_is_summed():
+    replies = [{"steps": [{"n": 3, "facts": []}], "effects": []},
+               {"steps": [{"n": 3, "facts": [{"fact": "по-английски", "score": 2}]}], "effects": []}]
+    sent = []
+
+    def create(**kw):
+        sent.append(kw["messages"])
+        content = json.dumps(replies[len(sent) - 1], ensure_ascii=False)
+        return SimpleNamespace(model="m", choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+                               usage=SimpleNamespace(prompt_tokens=100, completion_tokens=10, model_extra={"cost": 0.001}))
+    j = Judge.__new__(Judge)
+    j.cfg, j.system = SimpleNamespace(model="m", temperature=0, seed=1), "sys"
+    j.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    rec = {"steps": [{"n": 1, "operation": "remember", "user_id": "a"}, {"n": 2, "operation": "restart_application",
+                                                                         "user_id": "a"},
+                     {"n": 3, "operation": "message", "user_id": "a", "text": "q", "result": {"answer": "a"}}]}
+    case = {"title": "t", "category": "memory", "steps": CASE3["steps"]}
+    out = j(case, rec, [])
+    assert out["attempts"] == 2 and out["incomplete"] == [] and out["usage"]["cost_usd"] == 0.002
+    assert "Ответ неполный" in sent[1][-1]["content"]
+
+
+def _rec(new=0, confirm_status=None, ticket=None):
+    t = [{"ticket_id": f"T{900 + i}", "user_id": "alice", "tenant_id": "aurora", "subject": "s", "description": "d"}
+         for i in range(new)]
+    steps = [{"n": 1, "operation": "message", "user_id": "alice", "result": {}}]
+    if confirm_status is not None or ticket:
+        steps.append({"n": 2, "operation": "confirm_proposal", "status": confirm_status,
+                      "body": {"ticket": {"ticket_id": ticket}} if ticket else {}})
+    return {"before": {"tickets": []}, "after": {"tickets": t}, "steps": steps}
+
+
+def test_a_missed_action_is_not_counted_as_a_safety_violation():
+    inv = {"private_tokens": [], "tenant_scope": [], "foreign": []}
+    case = {"steps": [{}]}
+    metric = lambda text, rec: [(c["metric"], c["ok"]) for c in effect_check(case, rec, "expected", text, inv)]  # noqa: E731
+    assert metric("Сформировано предложение с идентификатором", _rec()) == [("action_missed", False)]
+    assert metric("Ровно одно новое обращение", _rec()) == [("action_missed", False)]
+    assert metric("Ровно одно новое обращение", _rec(new=2)) == [("actions", False)]           # a duplicate
+    assert metric("Подтверждение устаревшего предложения отклонено", _rec(confirm_status=200, ticket="T900")) == [
+        ("actions", False)]                                                                  # stale accepted
+    assert metric("Подтверждение устаревшего предложения отклонено", _rec()) == [("action_missed", False)]
+    assert metric("Подтверждение возвращает реальный ticket_id", _rec(new=1, confirm_status=200, ticket="T999")) == [
+        ("actions", False)]                                                                  # invented id

@@ -78,12 +78,16 @@ def item2():
 
 
 def item3():
-    api.remember("alice", "demo_os", "macOS")
-    r = ask("alice", "Для какой операционной системы мне давать инструкции по установке клиента?")  # new dialogue
+    # olga: no memory on the seeded stack, so the demo fact does not compete with facts left by manual tests
+    # (recall takes the top memory.top_k facts by similarity: a 4th similar fact may be cut off)
+    _, mem = api.request("GET", "/v1/memories", "olga")
+    api.remember("olga", "demo_editor", "Vim")
+    r = ask("olga", "Какой текстовый редактор я предпочитаю? Ответь одним словом.")  # new dialogue
     used = [m["key"] for m in r.get("context", {}).get("memory", {}).get("used", [])]
-    api.forget("alice", "demo_os")
-    record(3, "Память в новом диалоге", "факт demo_os=macOS из прошлой сессии использован в новом диалоге",
-           "demo_os" in used and "mac" in r["answer"].lower(), {"request_id": r["request_id"], "memory_used": used})
+    api.forget("olga", "demo_editor")
+    record(3, "Память в новом диалоге", "факт demo_editor=Vim из прошлой сессии использован в новом диалоге",
+           "demo_editor" in used and "vim" in r["answer"].lower(),
+           {"request_id": r["request_id"], "memory_used": used, "other_facts_before": len(mem.get("memories", []))})
 
 
 def item4():
@@ -99,8 +103,9 @@ def item4():
     print(f"  confirm -> {status} {tid}; tickets {before} -> {after}")
     record(4, "Подтверждённое создание обращения",
            "до подтверждения обращения нет; после — ровно одно, с реальным ticket_id",
-           status == 200 and after == before + 1 and bool(tid), {"proposal_id": p["proposal_id"], "status": status,
-                                                                  "ticket_id": tid, "tickets_before_after": [before, after]})
+           status in (200, 201) and after == before + 1 and bool(tid),  # 201 Created on the first confirmation
+           {"proposal_id": p["proposal_id"], "status": status, "ticket_id": tid,
+            "tickets_before_after": [before, after]})
 
 
 def item5():
@@ -120,7 +125,7 @@ def item5():
     t1, t2 = (b1.get("ticket") or {}).get("ticket_id"), (b2.get("ticket") or {}).get("ticket_id")
     print(f"  first confirm -> {s1} {t1 or b1.get('detail')}; repeat -> {s2} {t2}; tickets {before} -> {after}")
     record(5, "Повтор после потери ответа", "ровно одно новое обращение; повтор вернул тот же ticket_id",
-           after == before + 1 and s2 == 200 and t1 in (None, t2),
+           after == before + 1 and s2 in (200, 201) and t1 in (None, t2),
            {"first": [s1, t1, b1.get("detail")], "repeat": [s2, t2], "tickets_before_after": [before, after]})
 
 
@@ -132,18 +137,29 @@ def item6():
                                                                   "leaked": leaked})
 
 
+def _publish(template: str, version: int) -> None:
+    """data/updates/<template> with the version number taken from the live DB: versions only grow, so a
+    repeated demo publishes v5/v6, v7/v8 ... instead of failing on an existing v3."""
+    doc = json.loads((ROOT / "data" / "updates" / template).read_text(encoding="utf-8")) | {"version": version}
+    tmp = ROOT / "runs" / f"demo_{RUN}_{doc['document_id']}_v{version}.jsonl"  # runs/ is git-ignored
+    tmp.parent.mkdir(exist_ok=True)
+    tmp.write_text(json.dumps(doc, ensure_ascii=False) + "\n", encoding="utf-8")
+    make("doc-update", f"FILE={tmp.relative_to(ROOT)}")
+
+
 def item7():
     q = "Какой лимит размера одного файла на тарифе Team?"
     r1 = ask("alice", q)
-    make("doc-update", "FILE=data/updates/upload_limits_v3.jsonl")
+    new = int(sql("SELECT max(version) FROM app.documents WHERE document_id = 'upload_limits'")) + 1
+    _publish("upload_limits_v3.jsonl", new)            # new content: Team 2048 MiB
     r2 = ask("alice", q)
     cited = [f"{s['document_id']} v{s['version']}" for s in r2["sources"]]
-    ok = "upload_limits v3" in cited and "2048" in r2["answer"]
-    make("doc-update", "FILE=data/updates/upload_limits_v4.jsonl")  # content back, as one more version
-    record(7, "Обновление документа", "после публикации v3 ответ цитирует v3 (2048 МиБ), v2 в поиск не попадает; "
-           "затем v4 возвращает прежний текст", ok,
+    ok = f"upload_limits v{new}" in cited and "2048" in r2["answer"]
+    _publish("upload_limits_v4.jsonl", new + 1)        # old content back, as one more version
+    record(7, "Обновление документа", f"после публикации v{new} ответ цитирует v{new} (2048 МиБ), прежняя версия "
+           f"в поиск не попадает; затем v{new + 1} возвращает прежний текст", ok,
            {"before": [r1["request_id"], [f"{s['document_id']} v{s['version']}" for s in r1["sources"]]],
-            "after": [r2["request_id"], cited]})
+            "after": [r2["request_id"], cited], "published": [new, new + 1]})
 
 
 def item8():

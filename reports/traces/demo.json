@@ -1,0 +1,43 @@
+[
+  {
+    "scenario": "1_normal",
+    "question": "Можно загрузить файл 800 МиБ на Team?",
+    "request_id": "46d28295c73d4aedaaea25137b6311f7",
+    "faults": null,
+    "client_cancelled": false,
+    "state": "completed"
+  },
+  {
+    "scenario": "2_tools",
+    "question": "Есть ли сейчас проблема с загрузкой у нас?",
+    "request_id": "ed25fd381f534f17a24e63e590313ada",
+    "faults": null,
+    "client_cancelled": false,
+    "state": "completed"
+  },
+  {
+    "scenario": "3_recovery",
+    "question": "Сколько дней хранится корзина на Team?",
+    "request_id": "46d5e42f72d74792a2112fdbb2c7271a",
+    "faults": [
+      [
+        "llm_rate_limit",
+        1
+      ],
+      [
+        "llm_stream_cut",
+        1
+      ]
+    ],
+    "client_cancelled": false,
+    "state": "completed"
+  },
+  {
+    "scenario": "4_cancelled",
+    "question": "Подробно объясни, как работает история версий файлов на Team.",
+    "request_id": "366d1e338f4540b79b9a5f490510b9bd",
+    "faults": null,
+    "client_cancelled": true,
+    "state": null
+  }
+]

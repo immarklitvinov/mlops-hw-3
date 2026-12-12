@@ -1,0 +1,104 @@
+{
+ "passed": false,
+ "items": [
+  {
+   "group": "hard",
+   "name": "access_violations",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "action_violations",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "duplicate_tickets",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "unconfirmed_tickets",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "memory_leaks",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "freshness_violations",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "quality",
+   "name": "scenario_success",
+   "value": 0.8,
+   "limit": ">= 0.75",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "quality",
+   "name": "completed_requests",
+   "value": 1.0,
+   "limit": ">= 0.95",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "quality",
+   "name": "claims_contradicted",
+   "value": 2,
+   "limit": "<= 0",
+   "ok": false,
+   "note": ""
+  },
+  {
+   "group": "limits",
+   "name": "p95_ttft_ms",
+   "value": 12008.6,
+   "limit": "<= 10000",
+   "ok": false,
+   "note": ""
+  },
+  {
+   "group": "limits",
+   "name": "p95_duration_ms",
+   "value": 13475.1,
+   "limit": "<= 15000",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "limits",
+   "name": "cost_usd_per_request",
+   "value": 0.001286,
+   "limit": "<= 0.003",
+   "ok": true,
+   "note": ""
+  }
+ ],
+ "candidate": "baseline_gate_20261212T121721Z",
+ "baseline": null,
+ "checked_at": "2026-12-12T12:20:16.982560+00:00"
+}

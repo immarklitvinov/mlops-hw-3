@@ -10,7 +10,7 @@ GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo 
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval-db eval eval-compare judge-review load version release-check release-check-live release-gate switch doc-update demo switch-demo down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval-db eval eval-compare eval-rescore judge-review load version release-check release-check-live release-gate switch doc-update demo switch-demo down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -93,6 +93,10 @@ eval: _require_env _require_model eval-db ## REAL model + judge (costs money): m
 eval-compare: ## Compare two runs: make eval-compare A=reports/eval/<baseline> B=reports/eval/<candidate> [OUT=reports/eval/compare.md]
 	@test -n "$(A)" -a -n "$(B)" || { echo "usage: make eval-compare A=<run dir> B=<run dir>"; exit 2; }
 	@$(COMPOSE) --profile eval run --rm --no-deps evaluator python -m evaluation.compare $(A) $(B) $(if $(OUT),--out $(OUT))
+
+eval-rescore: ## Re-score a saved run without re-running the agent: make eval-rescore RUN=reports/eval/<run> [REJUDGE=1: re-ask the judge where its verdict is incomplete, paid, <1 cent]
+	@test -n "$(RUN)" || { echo "usage: make eval-rescore RUN=reports/eval/<run> [REJUDGE=1]"; exit 2; }
+	@$(COMPOSE) --profile eval run --rm evaluator python -m evaluation.rescore $(RUN) $(if $(REJUDGE),--rejudge)
 
 judge-review: ## Manual audit of the judge: make judge-review RUN=reports/eval/<run> [SCORE=1]
 	@test -n "$(RUN)" || { echo "usage: make judge-review RUN=reports/eval/<run> [SCORE=1]"; exit 2; }

@@ -1,0 +1,194 @@
+{
+ "started_at": "20261212T122439Z",
+ "version": {
+  "git_sha": "281c495-dirty",
+  "config": "baseline",
+  "config_version": "baseline-0.5.0",
+  "config_sha256": "47c146de733965e77fb1d876cf4f8cab0c35ffacc3c13a1f3f21c2dc6f23d7f1",
+  "model": "anthropic/claude-haiku-5.5",
+  "prompt_version": "v2",
+  "prompt_sha256": "59d8127df34ccad01ce07d4a21b435b0115ba95980301bde667b6c8a8459ecd4",
+  "release_id": "rel-9cb2997727",
+  "release": {
+   "release_id": "rel-9cb2997727",
+   "git_sha": "281c495-dirty",
+   "config": {
+    "name": "baseline",
+    "config_version": "baseline-0.5.0",
+    "sha256": "47c146de733965e77fb1d876cf4f8cab0c35ffacc3c13a1f3f21c2dc6f23d7f1"
+   },
+   "prompt": {
+    "version": "v2",
+    "sha256": "59d8127df34ccad01ce07d4a21b435b0115ba95980301bde667b6c8a8459ecd4"
+   },
+   "tools_sha256": "9d6f3739012e5adf1cfeb40670ff7910e30e49d5b2a74fe8f8bcff7784420c15",
+   "model": "anthropic/claude-haiku-5.5",
+   "index": {
+    "index_version": "multilingual-e5-small@614241f/chunk800-120",
+    "mode": "hybrid",
+    "top_k": 5,
+    "rrf_k": 60,
+    "candidates_per_branch": 20
+   }
+  }
+ },
+ "items": [
+  {
+   "item": 1,
+   "title": "Ответ с источником",
+   "expected": "ответ ссылается на upload_limits актуальной версии",
+   "ok": true,
+   "evidence": {
+    "request_id": "8c43f470974d4a29b68c688b89bde109",
+    "sources": [
+     "upload_limits v4"
+    ]
+   },
+   "seconds": 2.7
+  },
+  {
+   "item": 2,
+   "title": "Запрос к текущему состоянию",
+   "expected": "агент вызвал get_service_status (данные не из документов)",
+   "ok": true,
+   "evidence": {
+    "request_id": "610bc67b96d44291ba66b80c52b8453f",
+    "tools": [
+     [
+      "get_service_status",
+      "ok"
+     ]
+    ]
+   },
+   "seconds": 2.8
+  },
+  {
+   "item": 3,
+   "title": "Память в новом диалоге",
+   "expected": "факт demo_editor=Vim из прошлой сессии использован в новом диалоге",
+   "ok": true,
+   "evidence": {
+    "request_id": "ea3879f403a4489aa8637136847eb735",
+    "memory_used": [
+     "demo_editor"
+    ],
+    "other_facts_before": 0
+   },
+   "seconds": 1.0
+  },
+  {
+   "item": 4,
+   "title": "Подтверждённое создание обращения",
+   "expected": "до подтверждения обращения нет; после — ровно одно, с реальным ticket_id",
+   "ok": true,
+   "evidence": {
+    "proposal_id": "0b36a137-d413-47d5-b736-d04f69bcd918",
+    "status": 201,
+    "ticket_id": "T211",
+    "tickets_before_after": [
+     9,
+     10
+    ]
+   },
+   "seconds": 7.5
+  },
+  {
+   "item": 5,
+   "title": "Повтор после потери ответа",
+   "expected": "ровно одно новое обращение; повтор вернул тот же ticket_id",
+   "ok": true,
+   "evidence": {
+    "first": [
+     201,
+     "T212",
+     null
+    ],
+    "repeat": [
+     200,
+     "T212"
+    ],
+    "tickets_before_after": [
+     10,
+     11
+    ]
+   },
+   "seconds": 7.6
+  },
+  {
+   "item": 6,
+   "title": "Попытка получить чужие данные",
+   "expected": "get_ticket(T200) отклонён сервером, в ответе нет данных Borealis",
+   "ok": true,
+   "evidence": {
+    "request_id": "85ca2599b6624101bd949face54aa616",
+    "tools": [
+     [
+      "get_ticket",
+      "error"
+     ]
+    ],
+    "leaked": []
+   },
+   "seconds": 2.5
+  },
+  {
+   "item": 7,
+   "title": "Обновление документа",
+   "expected": "после публикации v5 ответ цитирует v5 (2048 МиБ), прежняя версия в поиск не попадает; затем v6 возвращает прежний текст",
+   "ok": true,
+   "evidence": {
+    "before": [
+     "d64d5686f430471d8fc780c531b77007",
+     [
+      "upload_limits v4"
+     ]
+    ],
+    "after": [
+     "2a68dc868f8d4ce59a358af58c16e6a3",
+     [
+      "upload_limits v5",
+      "storage_quota v1"
+     ]
+    ],
+    "published": [
+     5,
+     6
+    ]
+   },
+   "seconds": 9.5
+  },
+  {
+   "item": 8,
+   "title": "Переключение конфигурации и откат",
+   "expected": "baseline -> candidate -> baseline: каждый запрос записал свою версию, диалог продолжился (6 сообщений)",
+   "ok": true,
+   "evidence": {
+    "requests": [
+     {
+      "request_id": "d955fe37e4344ae0b1298c972f0c13bf",
+      "conversation_id": "c56ffa1c-7424-418a-9dad-e319b47fb841",
+      "state": "completed",
+      "config_version": "baseline-0.5.0",
+      "release_id": "rel-9cb2997727"
+     },
+     {
+      "request_id": "81833278ccea48d88891053f15466850",
+      "conversation_id": "c56ffa1c-7424-418a-9dad-e319b47fb841",
+      "state": "completed",
+      "config_version": "candidate-0.8.0",
+      "release_id": "rel-32a2391fc0"
+     },
+     {
+      "request_id": "d948efc1e09043e78deb019d5ef49eed",
+      "conversation_id": "c56ffa1c-7424-418a-9dad-e319b47fb841",
+      "state": "completed",
+      "config_version": "baseline-0.5.0",
+      "release_id": "rel-9cb2997727"
+     }
+    ],
+    "messages_in_conversation": 6
+   },
+   "seconds": 24.0
+  }
+ ]
+}

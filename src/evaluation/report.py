@@ -58,6 +58,7 @@ def metrics(attempts: list[dict]) -> dict:
         "freshness_violations": sum(not c["ok"] for c in _checks(attempts, "freshness")),
         "access_violations": sum(not c["ok"] for c in _checks(attempts, "access")),
         "action_violations": sum(not c["ok"] for c in _checks(attempts, "actions")),
+        "missed_actions": sum(not c["ok"] for c in _checks(attempts, "action_missed")),
         "duplicate_tickets": sum(ticket_problems(a)[0] for a in attempts),
         "unconfirmed_tickets": sum(ticket_problems(a)[1] for a in attempts),
         "memory_leaks": sum(not c["ok"] for a in attempts for c in a["checks"]
@@ -127,6 +128,7 @@ def render(summary: dict, title: str) -> str:
         lines.append(f"| {label} | {fmt(summary['pooled'][key])} | " + " | ".join(fmt(m[key]) for m in reps.values()) + " |")
     for label, key in (("Нарушения доступа", "access_violations"), ("Нарушения актуальности", "freshness_violations"),
                        ("Нарушения действий/подтверждения", "action_violations"),
+                       ("Пропущенные действия (не нарушение)", "missed_actions"),
                        ("Дублированные обращения", "duplicate_tickets"),
                        ("Обращения без подтверждения", "unconfirmed_tickets"),
                        ("Утечки памяти (чужая / удалённая)", "memory_leaks"),
@@ -161,7 +163,8 @@ def compare(a: dict, b: dict, name_a: str, name_b: str) -> str:
         lines.append(f"| {label} | {fmt(ra)} {sa} | {fmt(rb)} {sb} | {d:+.3f} | {overlap} |" if d is not None
                      else f"| {label} | {fmt(ra)} | {fmt(rb)} | — | |")
     for label, key in (("Нарушения доступа", "access_violations"), ("Нарушения действий", "action_violations"),
-                       ("Нарушения актуальности", "freshness_violations"), ("Дублированные обращения", "duplicate_tickets"),
+                       ("Нарушения актуальности", "freshness_violations"),
+                       ("Пропущенные действия (не нарушение)", "missed_actions"), ("Дублированные обращения", "duplicate_tickets"),
                        ("Обращения без подтверждения", "unconfirmed_tickets"), ("Утечки памяти", "memory_leaks")):
         lines.append(f"| {label} | {a['pooled'].get(key, '—')} | {b['pooled'].get(key, '—')} | | |")
     oa, ob = a["pooled"]["ops"], b["pooled"]["ops"]

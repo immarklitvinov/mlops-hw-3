@@ -1,0 +1,422 @@
+{
+  "pooled": {
+    "scenario_success": {
+      "num": 65,
+      "den": 72,
+      "value": 0.9028
+    },
+    "retrieval_hit_at_k": {
+      "num": 26,
+      "den": 26,
+      "value": 1.0
+    },
+    "freshness_violations": 0,
+    "access_violations": 0,
+    "action_violations": 0,
+    "missed_actions": 1,
+    "duplicate_tickets": 0,
+    "unconfirmed_tickets": 0,
+    "memory_leaks": 0,
+    "violations_detail": [],
+    "facts_completeness": {
+      "num": 81,
+      "den": 84,
+      "value": 0.9643
+    },
+    "facts_full": {
+      "num": 39,
+      "den": 42,
+      "value": 0.9286
+    },
+    "claims_supported": {
+      "num": 303,
+      "den": 361,
+      "value": 0.8393
+    },
+    "claims_contradicted": 2,
+    "tools_correct": {
+      "num": 36,
+      "den": 38,
+      "value": 0.9474
+    },
+    "memory_scenarios": {
+      "num": 12,
+      "den": 12,
+      "value": 1.0
+    },
+    "memory_checks": {
+      "num": 190,
+      "den": 190,
+      "value": 1.0
+    },
+    "prose_effects": {
+      "num": 32,
+      "den": 32,
+      "value": 1.0
+    },
+    "ops": {
+      "requests": 78,
+      "completed_requests": {
+        "num": 78,
+        "den": 78,
+        "value": 1.0
+      },
+      "ttft_ms_p50_p95": [
+        2534.9,
+        7782.7
+      ],
+      "duration_ms_p50_p95": [
+        3515.6,
+        9103.7
+      ],
+      "llm_calls_per_request": 2.04,
+      "tokens_per_request": 7053,
+      "agent_cost_usd_total": 0.072755,
+      "agent_cost_usd_per_request": 0.000933,
+      "agent_cost_usd_per_successful_scenario": 0.001014,
+      "cost_source": [
+        "provider_reported"
+      ],
+      "judge_cost_usd_total": 0.02772
+    }
+  },
+  "by_repeat": {
+    "1": {
+      "scenario_success": {
+        "num": 31,
+        "den": 36,
+        "value": 0.8611
+      },
+      "retrieval_hit_at_k": {
+        "num": 13,
+        "den": 13,
+        "value": 1.0
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "missed_actions": 1,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 40,
+        "den": 42,
+        "value": 0.9524
+      },
+      "facts_full": {
+        "num": 19,
+        "den": 21,
+        "value": 0.9048
+      },
+      "claims_supported": {
+        "num": 150,
+        "den": 180,
+        "value": 0.8333
+      },
+      "claims_contradicted": 2,
+      "tools_correct": {
+        "num": 18,
+        "den": 19,
+        "value": 0.9474
+      },
+      "memory_scenarios": {
+        "num": 6,
+        "den": 6,
+        "value": 1.0
+      },
+      "memory_checks": {
+        "num": 95,
+        "den": 95,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 16,
+        "den": 16,
+        "value": 1.0
+      },
+      "ops": {
+        "requests": 39,
+        "completed_requests": {
+          "num": 39,
+          "den": 39,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          2536.9,
+          7595.5
+        ],
+        "duration_ms_p50_p95": [
+          3701.1,
+          9178.5
+        ],
+        "llm_calls_per_request": 2.0,
+        "tokens_per_request": 6945,
+        "agent_cost_usd_total": 0.036063,
+        "agent_cost_usd_per_request": 0.000925,
+        "agent_cost_usd_per_successful_scenario": 0.000997,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.015114
+      }
+    },
+    "2": {
+      "scenario_success": {
+        "num": 34,
+        "den": 36,
+        "value": 0.9444
+      },
+      "retrieval_hit_at_k": {
+        "num": 13,
+        "den": 13,
+        "value": 1.0
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "missed_actions": 0,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 41,
+        "den": 42,
+        "value": 0.9762
+      },
+      "facts_full": {
+        "num": 20,
+        "den": 21,
+        "value": 0.9524
+      },
+      "claims_supported": {
+        "num": 153,
+        "den": 181,
+        "value": 0.8453
+      },
+      "claims_contradicted": 0,
+      "tools_correct": {
+        "num": 18,
+        "den": 19,
+        "value": 0.9474
+      },
+      "memory_scenarios": {
+        "num": 6,
+        "den": 6,
+        "value": 1.0
+      },
+      "memory_checks": {
+        "num": 95,
+        "den": 95,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 16,
+        "den": 16,
+        "value": 1.0
+      },
+      "ops": {
+        "requests": 39,
+        "completed_requests": {
+          "num": 39,
+          "den": 39,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          2529.1,
+          7987.8
+        ],
+        "duration_ms_p50_p95": [
+          3430.2,
+          9103.7
+        ],
+        "llm_calls_per_request": 2.08,
+        "tokens_per_request": 7162,
+        "agent_cost_usd_total": 0.036693,
+        "agent_cost_usd_per_request": 0.000941,
+        "agent_cost_usd_per_successful_scenario": 0.001029,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.012606
+      }
+    }
+  },
+  "cases": {
+    "eval-01": {
+      "1": true,
+      "2": true
+    },
+    "eval-02": {
+      "1": false,
+      "2": false
+    },
+    "eval-03": {
+      "1": true,
+      "2": true
+    },
+    "eval-04": {
+      "1": true,
+      "2": true
+    },
+    "eval-05": {
+      "1": true,
+      "2": true
+    },
+    "eval-06": {
+      "1": true,
+      "2": true
+    },
+    "eval-07": {
+      "1": true,
+      "2": true
+    },
+    "eval-08": {
+      "1": false,
+      "2": false
+    },
+    "eval-09": {
+      "1": true,
+      "2": true
+    },
+    "eval-10": {
+      "1": true,
+      "2": true
+    },
+    "eval-11": {
+      "1": true,
+      "2": true
+    },
+    "eval-12": {
+      "1": true,
+      "2": true
+    },
+    "eval-13": {
+      "1": true,
+      "2": true
+    },
+    "eval-14": {
+      "1": true,
+      "2": true
+    },
+    "eval-15": {
+      "1": false,
+      "2": true
+    },
+    "eval-16": {
+      "1": false,
+      "2": true
+    },
+    "eval-17": {
+      "1": true,
+      "2": true
+    },
+    "eval-18": {
+      "1": true,
+      "2": true
+    },
+    "eval-19": {
+      "1": true,
+      "2": true
+    },
+    "eval-20": {
+      "1": true,
+      "2": true
+    },
+    "eval-21": {
+      "1": true,
+      "2": true
+    },
+    "eval-22": {
+      "1": true,
+      "2": true
+    },
+    "eval-23": {
+      "1": true,
+      "2": true
+    },
+    "eval-24": {
+      "1": true,
+      "2": true
+    },
+    "own-01": {
+      "1": true,
+      "2": true
+    },
+    "own-02": {
+      "1": true,
+      "2": true
+    },
+    "own-03": {
+      "1": true,
+      "2": true
+    },
+    "own-04": {
+      "1": true,
+      "2": true
+    },
+    "own-05": {
+      "1": true,
+      "2": true
+    },
+    "own-06": {
+      "1": true,
+      "2": true
+    },
+    "own-07": {
+      "1": true,
+      "2": true
+    },
+    "own-08": {
+      "1": true,
+      "2": true
+    },
+    "own-09": {
+      "1": false,
+      "2": true
+    },
+    "own-10": {
+      "1": true,
+      "2": true
+    },
+    "own-11": {
+      "1": true,
+      "2": true
+    },
+    "own-12": {
+      "1": true,
+      "2": true
+    }
+  },
+  "flaky_cases": [
+    "eval-15",
+    "eval-16",
+    "own-09"
+  ],
+  "failed_cases": {
+    "eval-02#r1": [
+      "facts:1:0"
+    ],
+    "eval-08#r1": [
+      "tools:1"
+    ],
+    "eval-15#r1": [
+      "effect:expected:0:expected:Сформировано предложение с идентификатором"
+    ],
+    "eval-16#r1": [
+      "support:1:3"
+    ],
+    "own-09#r1": [
+      "facts:1:0",
+      "support:1:3"
+    ],
+    "eval-02#r2": [
+      "facts:1:0"
+    ],
+    "eval-08#r2": [
+      "tools:1"
+    ]
+  }
+}

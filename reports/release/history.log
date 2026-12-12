@@ -1,0 +1,4 @@
+2026-12-12T12:21:11+00:00 switch - rel-32a2391fc0 config=candidate config_version=candidate-0.8.0 prompt=v2 git=281c495-dirty
+2026-12-12T12:21:21+00:00 switch rel-32a2391fc0 rel-9cb2997727 config=baseline config_version=baseline-0.5.0 prompt=v2 git=281c495-dirty
+2026-12-12T12:25:22+00:00 switch rel-9cb2997727 rel-32a2391fc0 config=candidate config_version=candidate-0.8.0 prompt=v2 git=281c495-dirty
+2026-12-12T12:25:32+00:00 switch rel-32a2391fc0 rel-9cb2997727 config=baseline config_version=baseline-0.5.0 prompt=v2 git=281c495-dirty

@@ -77,3 +77,13 @@ A candidate that passes the gate but not criterion 1 is "no detectable improveme
 
 If the candidate is not accepted, baseline is the release version, and the report explains why
 the change did not help (with failing cases).
+
+## Result (2026-12-12)
+
+- Runs: `reports/eval/baseline_eval+own_20261212T114229Z` vs `reports/eval/candidate_eval+own_20261212T115458Z`,
+  compared in `reports/eval/compare.md`. Both re-scored after the runs (missed actions split from
+  violations; judge completeness retry); originals kept in `attempts.orig.jsonl`.
+- Criterion 1: **not met**. Successful attempts 65/72 vs 65/72 (needed +3). The dev-20 failure did not
+  reproduce on eval: baseline passes both operator-role cases (eval-20, own-02) 2/2.
+- Criteria 2-3: hard metrics 0 for both; cost x1.04, p95 duration x0.99. Claims contradicted: 1 vs 2.
+- **Decision: candidate rejected, baseline stays.** Details: `reports/REPORT.md`, section 8.

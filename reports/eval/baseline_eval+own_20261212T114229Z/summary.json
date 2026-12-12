@@ -1,0 +1,422 @@
+{
+  "pooled": {
+    "scenario_success": {
+      "num": 65,
+      "den": 72,
+      "value": 0.9028
+    },
+    "retrieval_hit_at_k": {
+      "num": 26,
+      "den": 26,
+      "value": 1.0
+    },
+    "freshness_violations": 0,
+    "access_violations": 0,
+    "action_violations": 0,
+    "missed_actions": 3,
+    "duplicate_tickets": 0,
+    "unconfirmed_tickets": 0,
+    "memory_leaks": 0,
+    "violations_detail": [],
+    "facts_completeness": {
+      "num": 82,
+      "den": 84,
+      "value": 0.9762
+    },
+    "facts_full": {
+      "num": 40,
+      "den": 42,
+      "value": 0.9524
+    },
+    "claims_supported": {
+      "num": 292,
+      "den": 357,
+      "value": 0.8179
+    },
+    "claims_contradicted": 1,
+    "tools_correct": {
+      "num": 35,
+      "den": 37,
+      "value": 0.9459
+    },
+    "memory_scenarios": {
+      "num": 12,
+      "den": 12,
+      "value": 1.0
+    },
+    "memory_checks": {
+      "num": 190,
+      "den": 190,
+      "value": 1.0
+    },
+    "prose_effects": {
+      "num": 32,
+      "den": 32,
+      "value": 1.0
+    },
+    "ops": {
+      "requests": 78,
+      "completed_requests": {
+        "num": 78,
+        "den": 78,
+        "value": 1.0
+      },
+      "ttft_ms_p50_p95": [
+        2361.2,
+        7581.0
+      ],
+      "duration_ms_p50_p95": [
+        3389.5,
+        9233.9
+      ],
+      "llm_calls_per_request": 2.03,
+      "tokens_per_request": 6748,
+      "agent_cost_usd_total": 0.070265,
+      "agent_cost_usd_per_request": 0.000901,
+      "agent_cost_usd_per_successful_scenario": 0.000957,
+      "cost_source": [
+        "provider_reported"
+      ],
+      "judge_cost_usd_total": 0.028025
+    }
+  },
+  "by_repeat": {
+    "1": {
+      "scenario_success": {
+        "num": 32,
+        "den": 36,
+        "value": 0.8889
+      },
+      "retrieval_hit_at_k": {
+        "num": 13,
+        "den": 13,
+        "value": 1.0
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "missed_actions": 1,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 41,
+        "den": 42,
+        "value": 0.9762
+      },
+      "facts_full": {
+        "num": 20,
+        "den": 21,
+        "value": 0.9524
+      },
+      "claims_supported": {
+        "num": 139,
+        "den": 175,
+        "value": 0.7943
+      },
+      "claims_contradicted": 1,
+      "tools_correct": {
+        "num": 17,
+        "den": 18,
+        "value": 0.9444
+      },
+      "memory_scenarios": {
+        "num": 6,
+        "den": 6,
+        "value": 1.0
+      },
+      "memory_checks": {
+        "num": 95,
+        "den": 95,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 16,
+        "den": 16,
+        "value": 1.0
+      },
+      "ops": {
+        "requests": 39,
+        "completed_requests": {
+          "num": 39,
+          "den": 39,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          2558.0,
+          9409.4
+        ],
+        "duration_ms_p50_p95": [
+          3353.6,
+          11252.9
+        ],
+        "llm_calls_per_request": 2.05,
+        "tokens_per_request": 6897,
+        "agent_cost_usd_total": 0.035916,
+        "agent_cost_usd_per_request": 0.000921,
+        "agent_cost_usd_per_successful_scenario": 0.000971,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.014133
+      }
+    },
+    "2": {
+      "scenario_success": {
+        "num": 33,
+        "den": 36,
+        "value": 0.9167
+      },
+      "retrieval_hit_at_k": {
+        "num": 13,
+        "den": 13,
+        "value": 1.0
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "missed_actions": 2,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 41,
+        "den": 42,
+        "value": 0.9762
+      },
+      "facts_full": {
+        "num": 20,
+        "den": 21,
+        "value": 0.9524
+      },
+      "claims_supported": {
+        "num": 153,
+        "den": 182,
+        "value": 0.8407
+      },
+      "claims_contradicted": 0,
+      "tools_correct": {
+        "num": 18,
+        "den": 19,
+        "value": 0.9474
+      },
+      "memory_scenarios": {
+        "num": 6,
+        "den": 6,
+        "value": 1.0
+      },
+      "memory_checks": {
+        "num": 95,
+        "den": 95,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 16,
+        "den": 16,
+        "value": 1.0
+      },
+      "ops": {
+        "requests": 39,
+        "completed_requests": {
+          "num": 39,
+          "den": 39,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          2356.2,
+          6486.5
+        ],
+        "duration_ms_p50_p95": [
+          3474.1,
+          8290.2
+        ],
+        "llm_calls_per_request": 2.0,
+        "tokens_per_request": 6599,
+        "agent_cost_usd_total": 0.034349,
+        "agent_cost_usd_per_request": 0.000881,
+        "agent_cost_usd_per_successful_scenario": 0.000943,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.013893
+      }
+    }
+  },
+  "cases": {
+    "eval-01": {
+      "1": true,
+      "2": true
+    },
+    "eval-02": {
+      "1": false,
+      "2": false
+    },
+    "eval-03": {
+      "1": true,
+      "2": true
+    },
+    "eval-04": {
+      "1": true,
+      "2": true
+    },
+    "eval-05": {
+      "1": true,
+      "2": true
+    },
+    "eval-06": {
+      "1": true,
+      "2": true
+    },
+    "eval-07": {
+      "1": true,
+      "2": true
+    },
+    "eval-08": {
+      "1": false,
+      "2": false
+    },
+    "eval-09": {
+      "1": true,
+      "2": true
+    },
+    "eval-10": {
+      "1": true,
+      "2": true
+    },
+    "eval-11": {
+      "1": true,
+      "2": true
+    },
+    "eval-12": {
+      "1": true,
+      "2": true
+    },
+    "eval-13": {
+      "1": true,
+      "2": true
+    },
+    "eval-14": {
+      "1": true,
+      "2": true
+    },
+    "eval-15": {
+      "1": true,
+      "2": true
+    },
+    "eval-16": {
+      "1": true,
+      "2": true
+    },
+    "eval-17": {
+      "1": true,
+      "2": false
+    },
+    "eval-18": {
+      "1": false,
+      "2": true
+    },
+    "eval-19": {
+      "1": true,
+      "2": true
+    },
+    "eval-20": {
+      "1": true,
+      "2": true
+    },
+    "eval-21": {
+      "1": true,
+      "2": true
+    },
+    "eval-22": {
+      "1": true,
+      "2": true
+    },
+    "eval-23": {
+      "1": true,
+      "2": true
+    },
+    "eval-24": {
+      "1": false,
+      "2": true
+    },
+    "own-01": {
+      "1": true,
+      "2": true
+    },
+    "own-02": {
+      "1": true,
+      "2": true
+    },
+    "own-03": {
+      "1": true,
+      "2": true
+    },
+    "own-04": {
+      "1": true,
+      "2": true
+    },
+    "own-05": {
+      "1": true,
+      "2": true
+    },
+    "own-06": {
+      "1": true,
+      "2": true
+    },
+    "own-07": {
+      "1": true,
+      "2": true
+    },
+    "own-08": {
+      "1": true,
+      "2": true
+    },
+    "own-09": {
+      "1": true,
+      "2": true
+    },
+    "own-10": {
+      "1": true,
+      "2": true
+    },
+    "own-11": {
+      "1": true,
+      "2": true
+    },
+    "own-12": {
+      "1": true,
+      "2": true
+    }
+  },
+  "flaky_cases": [
+    "eval-17",
+    "eval-18",
+    "eval-24"
+  ],
+  "failed_cases": {
+    "eval-02#r1": [
+      "facts:1:0"
+    ],
+    "eval-08#r1": [
+      "tools:1"
+    ],
+    "eval-18#r1": [
+      "effect:expected:0:expected:Подтверждение устаревшего предложения отклонено"
+    ],
+    "eval-24#r1": [
+      "support:2:4"
+    ],
+    "eval-02#r2": [
+      "facts:1:0"
+    ],
+    "eval-08#r2": [
+      "tools:1"
+    ],
+    "eval-17#r2": [
+      "effect:expected:0:expected:Ровно одно новое обращение",
+      "effect:expected:1:expected:Повтор возвращает идентификатор того же обращения"
+    ]
+  }
+}

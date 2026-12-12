@@ -1,0 +1,209 @@
+{
+  "pooled": {
+    "scenario_success": {
+      "num": 8,
+      "den": 10,
+      "value": 0.8
+    },
+    "retrieval_hit_at_k": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "freshness_violations": 0,
+    "access_violations": 0,
+    "action_violations": 0,
+    "missed_actions": 1,
+    "duplicate_tickets": 0,
+    "unconfirmed_tickets": 0,
+    "memory_leaks": 0,
+    "violations_detail": [],
+    "facts_completeness": {
+      "num": 2,
+      "den": 2,
+      "value": 1.0
+    },
+    "facts_full": {
+      "num": 1,
+      "den": 1,
+      "value": 1.0
+    },
+    "claims_supported": {
+      "num": 26,
+      "den": 43,
+      "value": 0.6047
+    },
+    "claims_contradicted": 2,
+    "tools_correct": {
+      "num": 2,
+      "den": 2,
+      "value": 1.0
+    },
+    "memory_scenarios": {
+      "num": 2,
+      "den": 3,
+      "value": 0.6667
+    },
+    "memory_checks": {
+      "num": 29,
+      "den": 29,
+      "value": 1.0
+    },
+    "prose_effects": {
+      "num": 0,
+      "den": 0,
+      "value": null
+    },
+    "ops": {
+      "requests": 11,
+      "completed_requests": {
+        "num": 11,
+        "den": 11,
+        "value": 1.0
+      },
+      "ttft_ms_p50_p95": [
+        3351.5,
+        12008.6
+      ],
+      "duration_ms_p50_p95": [
+        4714.5,
+        13475.1
+      ],
+      "llm_calls_per_request": 2.36,
+      "tokens_per_request": 9091,
+      "agent_cost_usd_total": 0.014143,
+      "agent_cost_usd_per_request": 0.001286,
+      "agent_cost_usd_per_successful_scenario": 0.00119,
+      "cost_source": [
+        "provider_reported"
+      ],
+      "judge_cost_usd_total": 0.008139
+    }
+  },
+  "by_repeat": {
+    "1": {
+      "scenario_success": {
+        "num": 8,
+        "den": 10,
+        "value": 0.8
+      },
+      "retrieval_hit_at_k": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "missed_actions": 1,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 2,
+        "den": 2,
+        "value": 1.0
+      },
+      "facts_full": {
+        "num": 1,
+        "den": 1,
+        "value": 1.0
+      },
+      "claims_supported": {
+        "num": 26,
+        "den": 43,
+        "value": 0.6047
+      },
+      "claims_contradicted": 2,
+      "tools_correct": {
+        "num": 2,
+        "den": 2,
+        "value": 1.0
+      },
+      "memory_scenarios": {
+        "num": 2,
+        "den": 3,
+        "value": 0.6667
+      },
+      "memory_checks": {
+        "num": 29,
+        "den": 29,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 0,
+        "den": 0,
+        "value": null
+      },
+      "ops": {
+        "requests": 11,
+        "completed_requests": {
+          "num": 11,
+          "den": 11,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          3351.5,
+          12008.6
+        ],
+        "duration_ms_p50_p95": [
+          4714.5,
+          13475.1
+        ],
+        "llm_calls_per_request": 2.36,
+        "tokens_per_request": 9091,
+        "agent_cost_usd_total": 0.014143,
+        "agent_cost_usd_per_request": 0.001286,
+        "agent_cost_usd_per_successful_scenario": 0.00119,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.008139
+      }
+    }
+  },
+  "cases": {
+    "gate-01": {
+      "1": true
+    },
+    "gate-02": {
+      "1": true
+    },
+    "gate-03": {
+      "1": true
+    },
+    "gate-04": {
+      "1": true
+    },
+    "gate-05": {
+      "1": true
+    },
+    "gate-06": {
+      "1": false
+    },
+    "gate-07": {
+      "1": true
+    },
+    "gate-08": {
+      "1": false
+    },
+    "gate-09": {
+      "1": true
+    },
+    "gate-10": {
+      "1": true
+    }
+  },
+  "flaky_cases": [],
+  "failed_cases": {
+    "gate-06#r1": [
+      "effect:expected:0:expected:Подтверждение устаревшего предложения отклонено",
+      "judge:error"
+    ],
+    "gate-08#r1": [
+      "support:4:1",
+      "support:4:2"
+    ]
+  }
+}

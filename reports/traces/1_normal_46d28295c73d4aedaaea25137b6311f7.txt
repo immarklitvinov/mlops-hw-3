@@ -1,0 +1,14 @@
+trace 46d28295c73d4aedaaea25137b6311f7
++     0.0ms   5529.3ms  agent.request  state=completed model_name=anthropic/claude-haiku-5.5 token_count.prompt=6680 token_count.completion=668 cost.source=provider_reported cost.usd_reported=0.001002 cost.usd_estimated=0.001002 ttft_ms=4260.2 queue_wait_ms=0.0
+  +    90.0ms      2.7ms  request.register  
+  +    93.0ms      1.6ms  history.load  
+  +    94.6ms    499.2ms  memory.recall  
+  +   593.9ms      0.1ms  context.build  
+  +   594.6ms   1924.5ms  llm.call  model_name=anthropic/claude-haiku-5.5 llm.attempt=0 llm.status=ok token_count.prompt=2791 token_count.completion=220 llm.first_chunk_ms=1884.82 cost.source=provider_reported cost.usd_reported=0.0003891 cost.usd_estimated=0.0003891
+  +  2519.3ms     34.2ms  tool.get_account  name=get_account tool.status=ok
+    +  2519.7ms     33.7ms  domain GET  response.status_code=200
+  +  2556.5ms     14.5ms  tool.search_knowledge  name=search_knowledge tool.status=ok
+    +  2556.7ms     12.2ms  retrieval.search  retrieval.evidence=ok
+  +  2571.9ms   2945.3ms  llm.call  model_name=anthropic/claude-haiku-5.5 llm.attempt=0 llm.status=ok token_count.prompt=3889 token_count.completion=448 llm.first_text_ms=1688.33 llm.first_chunk_ms=1687.45 cost.source=provider_reported cost.usd_reported=0.0006129 cost.usd_estimated=0.0006129
+  +  4260.3ms   1268.4ms  answer.stream  ttft_ms=4260.2 delivery.retracts=0 delivery.ended_by=done
+  +  5517.8ms     10.6ms  result.commit  state=completed

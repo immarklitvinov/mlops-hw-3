@@ -1,0 +1,91 @@
+{
+  "run_id": "baseline_gate_sim_20261212T112448Z",
+  "started_at": "20261212T112448Z",
+  "git_sha": "5ccafc1-dirty",
+  "llm": "sim",
+  "release": {
+    "release_id": "rel-c832ab5701",
+    "git_sha": "5ccafc1-dirty",
+    "config": {
+      "name": "baseline",
+      "config_version": "baseline-0.5.0",
+      "sha256": "47c146de733965e77fb1d876cf4f8cab0c35ffacc3c13a1f3f21c2dc6f23d7f1"
+    },
+    "prompt": {
+      "version": "v2",
+      "sha256": "59d8127df34ccad01ce07d4a21b435b0115ba95980301bde667b6c8a8459ecd4"
+    },
+    "tools_sha256": "9d6f3739012e5adf1cfeb40670ff7910e30e49d5b2a74fe8f8bcff7784420c15",
+    "model": "anthropic/claude-haiku-5.5",
+    "index": {
+      "index_version": "multilingual-e5-small@614241f/chunk800-120",
+      "mode": "hybrid",
+      "top_k": 5,
+      "rrf_k": 60,
+      "candidates_per_branch": 20
+    }
+  },
+  "note": "code, config, prompts and data are mounted from the working tree; see hashes below",
+  "config": {
+    "name": "baseline",
+    "sha256": "47c146de733965e77fb1d876cf4f8cab0c35ffacc3c13a1f3f21c2dc6f23d7f1",
+    "config_version": "baseline-0.5.0"
+  },
+  "agent": {
+    "model": "anthropic/claude-haiku-5.5",
+    "temperature_sent": 0.0,
+    "max_output_tokens": 800,
+    "prompt_version": "v2",
+    "prompt_sha256": "59d8127df34ccad01ce07d4a21b435b0115ba95980301bde667b6c8a8459ecd4",
+    "retrieval": {
+      "mode": "hybrid",
+      "top_k": 5,
+      "candidates_per_branch": 20,
+      "rrf_k": 60,
+      "weak_evidence_similarity": 0.82,
+      "embeddings": {
+        "provider": "local",
+        "model": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "dim": 384,
+        "max_tokens": 512
+      },
+      "chunking": {
+        "max_chars": 800,
+        "overlap_chars": 120
+      }
+    },
+    "randomness": "OpenRouter lists no temperature/seed support for this model: sampling is not controllable, repeats measure that variance"
+  },
+  "judge": null,
+  "splits": [
+    "gate"
+  ],
+  "cases": [
+    "gate-01",
+    "gate-02",
+    "gate-03",
+    "gate-04",
+    "gate-05",
+    "gate-06",
+    "gate-07",
+    "gate-08",
+    "gate-09",
+    "gate-10"
+  ],
+  "repeats": 1,
+  "data_sha256": {
+    "service_state.json": "a94583581147bb94f4cd28433afbfebd26f552131f22863a179dc30ecf50cf0b",
+    "knowledge.jsonl": "69820e08330a781f8924c40be9cf126d8887379cf5935cff9b113964c1c34a8b",
+    "cases_gate.jsonl": "5c277c3471cd269ff8fef43577847278b3f074432599e1fe6d4717a4232d7049"
+  },
+  "rubric_sha256": "14326e0fab91cf285de67577c7906348b57811e069b905186ea7aaea5eac6398",
+  "index": {
+    "index_version": "multilingual-e5-small@614241f/chunk800-120",
+    "corpus_version": "ca2bcb38a6e3",
+    "documents": 22,
+    "chunks_new": 0,
+    "chunks_reused": 22,
+    "chunks_active": 22
+  }
+}
