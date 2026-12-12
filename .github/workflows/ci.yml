@@ -31,6 +31,8 @@ jobs:
           key: e5-small-614241f
       - name: Local secrets (random, no provider key)
         run: make env
+      - name: Let the container user (uid 10001) write results into the bind-mounted ./reports
+        run: chmod -R a+rwX reports
       - name: Embedding model (pinned revision, cached)
         run: make model
       - name: Tests + config check + hostile-simulator gate
@@ -53,7 +55,7 @@ jobs:
         with:
           path: models
           key: e5-small-614241f
-      - run: make env && make model
+      - run: make env && make model && chmod -R a+rwX reports
       - name: Provider key from the protected environment (never printed, never committed)
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

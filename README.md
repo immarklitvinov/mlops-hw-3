@@ -23,6 +23,9 @@ make test           # automatic checks, no paid LLM calls
 ./scripts/demo_p1.sh   # end-to-end demo of task 1 guarantees
 ```
 
+On **Linux** the containers run as uid 10001 and write results into the bind-mounted `./reports`;
+let them: `chmod -R a+rwX reports` (Docker Desktop on macOS/Windows does not need this).
+
 ## Commands
 
 | Command | Behaviour |
