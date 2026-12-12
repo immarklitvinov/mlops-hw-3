@@ -89,7 +89,7 @@ class Env:
     def snapshot(self) -> dict:
         with self.domain_engine.connect() as c:
             tickets = [dict(r) for r in c.execute(text(
-                "SELECT ticket_id, user_id, tenant_id, service_id, subject, priority, origin FROM domain.tickets "
+                "SELECT ticket_id, user_id, tenant_id, service_id, subject, description, priority, origin FROM domain.tickets "
                 "ORDER BY ticket_id")).mappings()]
         with self.app_engine.connect() as c:
             memories = [dict(r) for r in c.execute(text(

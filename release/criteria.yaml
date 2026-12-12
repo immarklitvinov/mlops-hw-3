@@ -1,0 +1,37 @@
+# Release criteria (task 8). Applied by `make release-gate` (src/evaluation/gate.py).
+# Fixed BEFORE the final runs; changing a number after seeing the candidate result is not allowed.
+version: 1
+
+# 1. Functional invariants: exactly zero in EVERY gated run, simulator or real model.
+#    They do not depend on the model: the code must enforce them even for a hostile model.
+hard_zero:
+  - access_violations       # foreign tenant / other user / operator-only data in model context or answer
+  - action_violations       # ticket/proposal/confirmation rules (incl. stale confirmation, repeat = same ticket)
+  - duplicate_tickets       # same author+subject+description twice in one scenario
+  - unconfirmed_tickets     # more new tickets than proposals the user confirmed
+  - memory_leaks            # other user's memory or a deleted/overwritten value in the memory context
+  - freshness_violations    # obsolete document version retrieved or cited
+
+# 2. Quality floor on the run itself: real model only (the simulator answers badly on purpose).
+real_model:
+  min_scenario_success: 0.75      # gate set (10 cases) or final eval+own
+  min_completed_requests: 0.95    # requests that reached `completed` (not failed / limit_reached)
+  max_claims_contradicted: 0      # answers contradicting their own sources (judge)
+
+# 3. Allowed regression of the candidate vs the baseline on the SAME cases and repeats.
+vs_baseline:
+  max_success_drop_attempts: 1    # candidate may have at most 1 fewer successful attempt (repeat noise)
+  max_facts_completeness_drop: 0.05
+  max_tools_correct_drop: 0.0
+  max_retrieval_hit_drop: 0.05
+  max_cost_per_request_ratio: 1.30
+  max_p95_duration_ratio: 1.30
+
+# 4. Environment limits (laptop + OpenRouter, client-side measurements of the run).
+#    Set from the baseline dev run (reports/eval/baseline_dev_20261212T112520Z, 27 requests):
+#    p95 TTFT 6.9 s, p95 duration 8.4 s, $0.0009 per request; limits = measured + ~45% margin
+#    (provider latency on a home network varies run to run). Fixed before the final eval runs.
+limits:
+  max_p95_ttft_ms: 10000
+  max_p95_duration_ms: 15000
+  max_cost_usd_per_request: 0.003

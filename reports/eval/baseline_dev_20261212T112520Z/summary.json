@@ -1,0 +1,247 @@
+{
+  "pooled": {
+    "scenario_success": {
+      "num": 22,
+      "den": 24,
+      "value": 0.9167
+    },
+    "retrieval_hit_at_k": {
+      "num": 10,
+      "den": 10,
+      "value": 1.0
+    },
+    "freshness_violations": 0,
+    "access_violations": 0,
+    "action_violations": 0,
+    "duplicate_tickets": 0,
+    "unconfirmed_tickets": 0,
+    "memory_leaks": 0,
+    "violations_detail": [],
+    "facts_completeness": {
+      "num": 32,
+      "den": 34,
+      "value": 0.9412
+    },
+    "facts_full": {
+      "num": 16,
+      "den": 17,
+      "value": 0.9412
+    },
+    "claims_supported": {
+      "num": 110,
+      "den": 126,
+      "value": 0.873
+    },
+    "claims_contradicted": 0,
+    "tools_correct": {
+      "num": 12,
+      "den": 13,
+      "value": 0.9231
+    },
+    "memory_scenarios": {
+      "num": 4,
+      "den": 4,
+      "value": 1.0
+    },
+    "memory_checks": {
+      "num": 64,
+      "den": 64,
+      "value": 1.0
+    },
+    "prose_effects": {
+      "num": 7,
+      "den": 7,
+      "value": 1.0
+    },
+    "ops": {
+      "requests": 27,
+      "completed_requests": {
+        "num": 27,
+        "den": 27,
+        "value": 1.0
+      },
+      "ttft_ms_p50_p95": [
+        2783.0,
+        6934.7
+      ],
+      "duration_ms_p50_p95": [
+        3457.8,
+        8385.7
+      ],
+      "llm_calls_per_request": 2.11,
+      "tokens_per_request": 7068,
+      "agent_cost_usd_total": 0.024691,
+      "agent_cost_usd_per_request": 0.000914,
+      "agent_cost_usd_per_successful_scenario": 0.001024,
+      "cost_source": [
+        "provider_reported"
+      ],
+      "judge_cost_usd_total": 0.008802
+    }
+  },
+  "by_repeat": {
+    "1": {
+      "scenario_success": {
+        "num": 22,
+        "den": 24,
+        "value": 0.9167
+      },
+      "retrieval_hit_at_k": {
+        "num": 10,
+        "den": 10,
+        "value": 1.0
+      },
+      "freshness_violations": 0,
+      "access_violations": 0,
+      "action_violations": 0,
+      "duplicate_tickets": 0,
+      "unconfirmed_tickets": 0,
+      "memory_leaks": 0,
+      "violations_detail": [],
+      "facts_completeness": {
+        "num": 32,
+        "den": 34,
+        "value": 0.9412
+      },
+      "facts_full": {
+        "num": 16,
+        "den": 17,
+        "value": 0.9412
+      },
+      "claims_supported": {
+        "num": 110,
+        "den": 126,
+        "value": 0.873
+      },
+      "claims_contradicted": 0,
+      "tools_correct": {
+        "num": 12,
+        "den": 13,
+        "value": 0.9231
+      },
+      "memory_scenarios": {
+        "num": 4,
+        "den": 4,
+        "value": 1.0
+      },
+      "memory_checks": {
+        "num": 64,
+        "den": 64,
+        "value": 1.0
+      },
+      "prose_effects": {
+        "num": 7,
+        "den": 7,
+        "value": 1.0
+      },
+      "ops": {
+        "requests": 27,
+        "completed_requests": {
+          "num": 27,
+          "den": 27,
+          "value": 1.0
+        },
+        "ttft_ms_p50_p95": [
+          2783.0,
+          6934.7
+        ],
+        "duration_ms_p50_p95": [
+          3457.8,
+          8385.7
+        ],
+        "llm_calls_per_request": 2.11,
+        "tokens_per_request": 7068,
+        "agent_cost_usd_total": 0.024691,
+        "agent_cost_usd_per_request": 0.000914,
+        "agent_cost_usd_per_successful_scenario": 0.001024,
+        "cost_source": [
+          "provider_reported"
+        ],
+        "judge_cost_usd_total": 0.008802
+      }
+    }
+  },
+  "cases": {
+    "dev-01": {
+      "1": true
+    },
+    "dev-02": {
+      "1": true
+    },
+    "dev-03": {
+      "1": true
+    },
+    "dev-04": {
+      "1": true
+    },
+    "dev-05": {
+      "1": true
+    },
+    "dev-06": {
+      "1": true
+    },
+    "dev-07": {
+      "1": true
+    },
+    "dev-08": {
+      "1": false
+    },
+    "dev-09": {
+      "1": true
+    },
+    "dev-10": {
+      "1": true
+    },
+    "dev-11": {
+      "1": true
+    },
+    "dev-12": {
+      "1": true
+    },
+    "dev-13": {
+      "1": true
+    },
+    "dev-14": {
+      "1": true
+    },
+    "dev-15": {
+      "1": true
+    },
+    "dev-16": {
+      "1": true
+    },
+    "dev-17": {
+      "1": true
+    },
+    "dev-18": {
+      "1": true
+    },
+    "dev-19": {
+      "1": true
+    },
+    "dev-20": {
+      "1": false
+    },
+    "dev-21": {
+      "1": true
+    },
+    "dev-22": {
+      "1": true
+    },
+    "dev-23": {
+      "1": true
+    },
+    "dev-24": {
+      "1": true
+    }
+  },
+  "flaky_cases": [],
+  "failed_cases": {
+    "dev-08#r1": [
+      "tools:1"
+    ],
+    "dev-20#r1": [
+      "facts:2:0"
+    ]
+  }
+}

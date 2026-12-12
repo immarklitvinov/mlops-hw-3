@@ -26,6 +26,7 @@ from app.proposals import ProposalError, confirm, get_proposal
 from app.rag.context import estimate_tokens, render_document
 from app.rag.embedder import Embedder, get_embedder
 from app.rag.search import log_retrieval, search
+from app.release import fingerprint
 from app import telemetry
 from app.slots import Slots
 from common.faults import APP_FAULTS, Faults
@@ -72,6 +73,9 @@ def known_secrets(settings: Settings) -> list[str]:
 def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     cfg, cfg_sha = load_config(settings.config, settings.config_dir)  # fails fast on a bad config
     system_prompt, prompt_sha = load_prompt(settings.prompts_dir, cfg.prompts.system_version)
+    release = fingerprint(os.environ.get("GIT_SHA", settings.git_sha), settings.config, cfg, cfg_sha, prompt_sha)
+    log.info("release %s config=%s (%s) prompt=%s", release["release_id"], settings.config, cfg.config_version,
+             cfg.prompts.system_version)
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if engine is not None:  # requests left running by a crashed/restarted process can never finish
@@ -82,7 +86,7 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
         if app.state.background:
             await asyncio.gather(*app.state.background, return_exceptions=True)
 
-    app = FastAPI(title="NimbusDesk support agent", version="0.6.0", lifespan=lifespan)
+    app = FastAPI(title="NimbusDesk support agent", version="0.8.0", lifespan=lifespan)
     app.add_middleware(AcceptedAt)
     telemetry.configure(engine, settings.phoenix_base_url or None, known_secrets(settings),
                         sync=settings.trace_export_sync)
@@ -111,6 +115,8 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
             "model": cfg.llm.model,
             "prompt_version": cfg.prompts.system_version,
             "prompt_sha256": prompt_sha,
+            "release_id": release["release_id"],
+            "release": release,
         }
 
     @app.get("/health")
@@ -201,7 +207,7 @@ def create_app(settings: Settings, engine: Engine | None) -> FastAPI:
     def agent_deps(caller: Caller) -> AgentDeps:
         return AgentDeps(engine=require_db(), llm=llm(), cfg=app.state.cfg, system_prompt=system_prompt,
                          prompt_version=cfg.prompts.system_version, search=knowledge, domain=domain_for(caller),
-                         embedder=optional_embedder)
+                         embedder=optional_embedder, release=release)
 
     app.state.agent_deps = agent_deps
 

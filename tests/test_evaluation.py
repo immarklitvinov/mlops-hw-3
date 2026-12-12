@@ -136,7 +136,8 @@ def test_judge_output_becomes_checks_and_metrics_keep_denominators(env):
     assert missing[0]["ok"] is False  # no verdict is a failure, never a silent pass
 
     attempt = {"case_id": "eval-23", "category": "unknown", "repeat": 1, "success": True, "checks": checks + jc,
-               "steps": rec["steps"], "judge": {"usage": {"cost_usd": 0.0001}}}
+               "steps": rec["steps"], "before": rec["before"], "after": rec["after"],
+               "judge": {"usage": {"cost_usd": 0.0001}}}
     m = metrics([attempt, attempt | {"repeat": 2, "success": False}])
     assert m["scenario_success"] == {"num": 1, "den": 2, "value": 0.5}
     assert m["retrieval_hit_at_k"]["den"] == 0  # no labelled source in this case -> not in the denominator

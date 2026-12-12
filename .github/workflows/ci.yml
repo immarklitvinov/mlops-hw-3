@@ -1,0 +1,67 @@
+# Pre-release checks (task 8). Two stages:
+#   free  - every push / PR, NO secrets: tests on the model simulator + config check + gate set with the
+#           hostile simulator (`make release-check`). Works in any fork/clone: `make env` generates
+#           random local passwords and tokens, the provider key stays empty.
+#   live  - REAL model, started by hand (workflow_dispatch) in the protected environment `release`
+#           (required reviewers; the only place where OPENROUTER_API_KEY exists). Costs about 1 cent.
+name: release-checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "config to gate (config/<name>.yaml)"
+        default: candidate
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  free:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: e5-small-614241f
+      - name: Local secrets (random, no provider key)
+        run: make env
+      - name: Embedding model (pinned revision, cached)
+        run: make model
+      - name: Tests + config check + hostile-simulator gate
+        run: make release-check CONFIG=${{ inputs.config || 'baseline' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-check-free
+          path: reports/release/
+
+  live:
+    if: github.event_name == 'workflow_dispatch'
+    needs: free
+    environment: release          # protected: reviewers approve every run; secret scoped to it
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: e5-small-614241f
+      - run: make env && make model
+      - name: Provider key from the protected environment (never printed, never committed)
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: sed -i "s|^OPENROUTER_API_KEY=.*|OPENROUTER_API_KEY=${OPENROUTER_API_KEY}|" .env
+      - name: Gate set with the real model + release criteria
+        run: make release-check-live CONFIG=${{ inputs.config }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-check-live
+          path: reports/release/

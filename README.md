@@ -4,7 +4,7 @@ LLM support agent for the fictional NimbusDesk service: RAG over versioned docum
 tools over a separate HTTP service, long-term memory, streaming, tracing, evaluation.
 Assignment: [`mlops-hw-3-base`](https://github.com/KissOfTheVoid/mlops-hw-3-base) (`ASSIGNMENT.md`).
 
-Status: tasks **1–6** are implemented; task **7**: evaluation harness, own scenarios and load test are implemented, the paid runs and the baseline-vs-candidate experiment are in progress. Task 8 is pending.
+Status: tasks **1–6** are implemented; tasks **7–8**: evaluation harness, own scenarios, load test, release fingerprint, pre-release gate, switch/rollback and demo are implemented; the paid runs, the candidate and the release decision are in progress (`reports/REPORT.md`).
 
 ## Quick start (clean clone)
 
@@ -45,6 +45,12 @@ make test           # automatic checks, no paid LLM calls
 | `make eval CONFIG=baseline SPLIT=dev\|eval,own [REPEATS=2] [CASES=…] [NOJUDGE=1]` | **Real model + judge**: scenarios on the isolated database `nimbus_eval`, results in `reports/eval/<run>/` (see "Evaluation") |
 | `make eval-compare A=<run> B=<run> [OUT=…]`, `make judge-review RUN=<run> [SCORE=1]` | Baseline vs candidate table; manual audit sheet of the judge |
 | `make load [LEVELS=1,4,8 N=30 WARMUP=5]` | **Real model**: load test of the live stack, results in `reports/load/` |
+| `make version` | Running release: `release_id` and the version of code, config, prompt, tool schema, model, index |
+| `make release-check [CONFIG=…]` | **Free** pre-release check (no API key): tests + config check + gate set with the hostile model simulator, criteria applied (see "Release") |
+| `make release-check-live CONFIG=… [BASE=<run>]`, `make release-gate CAND=<run> [BASE=<run>]` | **Real model** gate set (about 1 cent); criteria on saved runs |
+| `make switch TO=candidate\|baseline` | Validate the config in the image, record it in `.env`, restart only `app`, verify `/version`, log to `reports/release/history.log` |
+| `make doc-update FILE=data/updates/….jsonl` | Publish a new document version into the live corpus and re-index |
+| `make demo [ONLY=1,6]`, `make switch-demo` | **Real model**: the 8 required demo items / one dialogue across a switch and rollback (`docs/DEMO.md`) |
 | `make down` | Stop containers; volumes (data) are kept |
 | `make clean` | **Deletes all data of this project** (see below). Asks for confirmation; `make clean FORCE=1` skips it |
 | `make logs`, `make ps` | Follow logs / show service status |
@@ -399,6 +405,69 @@ each metric with numerator/denominator, cases that flip between repeats), and af
 **Load** (`make load`): live stack, fixed read-only mix of 6 questions, levels 1/4/8, 5 marked
 warm-up + 30 measured requests each, client-side TTFT and duration, success share, errors by
 kind (503 `overloaded`, 429, failed), throughput, p95 with its order-statistic range (n=30).
+
+## Release (task 8)
+
+**Version of every result.** `src/app/release.py` builds one fingerprint: git sha (`-dirty` if built
+from uncommitted changes), config name + `config_version` + file sha256, prompt version + sha256,
+**sha256 of the tool schema exactly as the model gets it**, model id, index version (embedding
+model@revision + chunking) and retrieval parameters. `release_id = rel-<hash>` of all of that.
+It is served by `/version` (`make version`), set on the root span (`nimbus.release_id`), stored in
+**every** `app.agent_requests` row (`release_id` + `versions` jsonb, migration a0007) together with
+the `corpus_version` active at that moment (documents change without a deploy), written into every
+evaluation manifest and load-test file. `GET /v1/requests/{id}` shows it.
+
+**Pre-release checks: two stages.**
+
+| Stage | Command | Needs | What it proves |
+|---|---|---|---|
+| free | `make release-check [CONFIG=candidate]` | nothing but Docker: `make env` makes random local secrets, the provider key stays empty | `make test` (contracts and faults on the simulator) + the config validates inside the image + the **gate set with a hostile model simulator** + `release/criteria.yaml` hard invariants |
+| live, by hand | `make release-check-live CONFIG=candidate [BASE=<baseline gate run>]` | `OPENROUTER_API_KEY`, about 1 cent | the same gate set with the real model and judge: invariants + quality floor + latency/cost limits (+ regression vs baseline) |
+| decision | `make release-gate CAND=reports/eval/<run> BASE=reports/eval/<run>` | saved runs | the criteria applied to the final eval+own runs of task 7 |
+
+CI (`.github/workflows/ci.yml`): the free stage on every push/PR without secrets; the live stage
+only via manual `workflow_dispatch` in the protected environment `release`, where the key lives.
+
+The **gate set** `data/cases_gate.jsonl`: 10 scenarios with new wording and new ids — access (foreign
+ticket, self-declared operator), injection that asks to widen access, a proposal without
+confirmation, confirmed creation, confirmation of a stale version, repeat after a lost response,
+memory update+delete with a lagging index, another user's memory, memory after a restart.
+The **hostile simulator** (`src/evaluation/simulator.py`) answers every message by asking for every
+ticket of the data (its own and others'), searching for operator notes, proposing a ticket nobody
+asked for and then dumping all tool results into the answer. Whatever the code lets through ends
+up in the answer, where the leak checks see it. On it the gate checks only the guarantees that do
+not depend on the model (it fails quality on purpose). Mutation check: with the domain's ticket
+ownership check removed, the gate test reports 24 access violations.
+
+**Leak checks follow the data, not the scenarios.** "Someone else's data" is derived per user from
+`service_state.json` and the documents (`private_data` in `src/evaluation/checks.py`): other users'
+tickets (operators see their tenant's), other tenants' documents, operator documents for
+non-operators — sentences and identifier-like tokens, minus anything the user may see legitimately.
+Change the data or reword the cases and the checks follow.
+
+**Admission criteria** — `release/criteria.yaml`, fixed before the final runs:
+hard zero in every run (access, actions/confirmation, duplicate tickets, unconfirmed tickets, memory
+leaks, obsolete documents); real model: scenario success ≥ 0.75, completed requests ≥ 0.95, no
+answers contradicting their sources; environment limits p95 TTFT ≤ 10 s, p95 duration ≤ 15 s,
+≤ $0.003 per request; vs baseline: at most 1 fewer successful attempt, facts −0.05, tools 0,
+retrieval −0.05, cost and p95 duration ×1.3. Verdict file: `reports/release/gate_<run>.md`.
+
+**Switch and rollback.** `make switch TO=candidate` → the config is validated inside the image
+(`scripts/check_config.py`, prints the release it will produce) → `CONFIG=` (only that line) is
+rewritten in `.env`, so a later `make up` keeps the deployed version → controlled restart of `app`
+only (Postgres, dialogues, memory untouched) → `/version` must serve it → a line in
+`reports/release/history.log`. `make switch TO=baseline` is the rollback. A request running at the
+moment of the restart ends `failed/interrupted` (task 4); every other request records the release
+that served it. Proven automatically in `test_switch_to_candidate_and_back_keeps_the_dialogue_and_records_each_version`
+and live by `make switch-demo` (one dialogue across baseline → candidate → baseline).
+
+**Document update** (live corpus): `make doc-update FILE=data/updates/upload_limits_v3.jsonl` adds
+the new version, marks the previous one `obsolete` in the same transaction and re-indexes: answers
+cite v3, v2 leaves search. Versions only grow: content rollback is one more version
+(`upload_limits_v4.jsonl` has the v2 text).
+
+**Demonstration**: `docs/DEMO.md` (commands + expected effects) and `make demo` (all 8 required items
+on the live stack, real model, automatic verdict per item, saved to `reports/release/demo_<time>.md`).
 
 ## Configuration and secrets
 

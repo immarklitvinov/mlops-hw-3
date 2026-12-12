@@ -1,0 +1,56 @@
+{
+ "passed": true,
+ "items": [
+  {
+   "group": "hard",
+   "name": "access_violations",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "action_violations",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "duplicate_tickets",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "unconfirmed_tickets",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "memory_leaks",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "group": "hard",
+   "name": "freshness_violations",
+   "value": 0,
+   "limit": "= 0",
+   "ok": true,
+   "note": ""
+  }
+ ],
+ "candidate": "baseline_gate_sim_20261212T112448Z",
+ "baseline": null,
+ "checked_at": "2026-12-12T11:24:51.462487+00:00"
+}

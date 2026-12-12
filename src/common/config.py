@@ -55,6 +55,9 @@ class RetrievalConfig(_Strict):
 class ContextConfig(_Strict):
     max_input_tokens: int = Field(gt=0)
     chars_per_token: float = Field(gt=0)
+    # task 7/8 candidate: tell the model the caller's role and organization, taken from the server-side
+    # identity (never from the user's words). Off = baseline behaviour.
+    caller_context: bool = False
 
 
 class MemoryConfig(_Strict):

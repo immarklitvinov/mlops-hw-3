@@ -3,13 +3,14 @@
 
 SHELL := /bin/bash
 COMPOSE := docker compose
-CONFIG ?= baseline
+# The deployed config lives in .env (CONFIG=...), written by `make switch`; `make up` must not silently revert it.
+CONFIG ?= $(or $(shell sed -n 's/^CONFIG=//p' .env 2>/dev/null | tail -1),baseline)
 CONCURRENCY ?= 4
 GIT_SHA := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo unknown)
 export GIT_SHA CONFIG
 
 .DEFAULT_GOAL := help
-.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval-db eval eval-compare judge-review load down clean logs ps _require_env
+.PHONY: help env model _require_model up health seed test search retrieval-eval chat case memory-reindex fault fault-reset faults metrics trace traces-demo eval-db eval eval-compare judge-review load version release-check release-check-live release-gate switch doc-update demo switch-demo down clean logs ps _require_env
 
 help: ## Show available commands
 	@grep -E '^[a-z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -100,6 +101,42 @@ judge-review: ## Manual audit of the judge: make judge-review RUN=reports/eval/<
 LEVELS ?= 1,4,8
 load: _require_env ## REAL model (about 8 cents): live stack, concurrency 1/4/8, 5 warm-up + 30 measured each [LEVELS=1,4,8 N=30 WARMUP=5]
 	@python3 scripts/load.py --levels $(LEVELS) --n $(or $(N),30) --warmup $(or $(WARMUP),5)
+
+# --- task 8: release ---------------------------------------------------------------------------
+version: ## What is running now: release_id and the full version set (code, config, prompt, tools, index)
+	@python3 scripts/release.py show
+
+release-check: _require_env _require_model eval-db ## FREE pre-release check (no API key): tests + config check + gate set with a hostile model simulator
+	$(MAKE) test
+	@$(COMPOSE) --profile eval run --rm --no-deps evaluator python -m scripts.check_config $(CONFIG)
+	@$(COMPOSE) --profile eval run --rm evaluator sh -c 'python -m evaluation.run --llm sim --config $(CONFIG) \
+		--split gate --out reports/release/runs && python -m evaluation.gate $$(ls -d reports/release/runs/$(CONFIG)_gate_sim_* | tail -1)'
+
+release-check-live: _require_env _require_model eval-db ## REAL model (about 1 cent), run by hand: gate set + criteria [BASE=<earlier live gate run of baseline>]
+	@$(COMPOSE) --profile eval run --rm evaluator sh -c 'python -m evaluation.run --config $(CONFIG) --split gate \
+		--out reports/release/runs && python -m evaluation.gate $$(ls -d reports/release/runs/$(CONFIG)_gate_2* | tail -1) \
+		$(if $(BASE),--base $(BASE))'
+
+release-gate: ## Apply release/criteria.yaml to saved runs: make release-gate CAND=reports/eval/<run> [BASE=reports/eval/<run>]
+	@test -n "$(CAND)" || { echo "usage: make release-gate CAND=<run dir> [BASE=<run dir>]"; exit 2; }
+	@$(COMPOSE) --profile eval run --rm --no-deps evaluator python -m evaluation.gate $(CAND) $(if $(BASE),--base $(BASE))
+
+switch: _require_env ## Switch the running app to another config, controlled restart, dialogues kept: make switch TO=candidate|baseline
+	@test -n "$(TO)" || { echo "usage: make switch TO=baseline|candidate"; exit 2; }
+	@$(COMPOSE) run --rm --no-deps -T app python -m scripts.check_config $(TO)
+	@python3 scripts/release.py set-config $(TO)
+	@CONFIG=$(TO) $(COMPOSE) up -d --no-deps --wait app
+	@python3 scripts/release.py verify $(TO)
+
+doc-update: _require_env ## Publish a new document version into the LIVE corpus and re-index: make doc-update FILE=data/updates/upload_limits_v3.jsonl
+	@test -f "$(FILE)" || { echo "usage: make doc-update FILE=<jsonl with new document versions>"; exit 2; }
+	@$(COMPOSE) exec -T app python -m scripts.doc_update < $(FILE)
+
+demo: _require_env ## REAL model (1-2 cents): the 8 required demo items on the live stack [ONLY=1,6]; item 5 needs FAULTS_ENABLED=true
+	@python3 scripts/demo.py $(if $(ONLY),--only $(ONLY))
+
+switch-demo: _require_env ## REAL model (<1 cent): one dialogue across baseline -> candidate -> back, version of every request shown
+	@python3 scripts/demo.py --only 8
 
 down: ## Stop services, keep data
 	$(COMPOSE) --profile test down

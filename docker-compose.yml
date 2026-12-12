@@ -140,6 +140,7 @@ services:
       - ./prompts:/srv/prompts:ro
       - ./data:/srv/data:ro
       - ./eval:/srv/eval:ro
+      - ./release:/srv/release:ro
       - ./migrations:/srv/migrations:ro
       - ./reports:/srv/reports
     depends_on:
